@@ -2,6 +2,7 @@
 
 #include "types.h"
 #include <Preferences.h>
+#include <atomic>
 
 class StateManager {
 public:
@@ -23,6 +24,7 @@ public:
     // Emergency Stop (E-Stop) State & Telemetry
     bool isEmergencyStopped() const;
     void setEmergencyStopped(bool stopped);
+    void setSoftwareEmergency(bool stopped) { softwareEmergency = stopped; }
     String getTelemetryJson() const;
 
 private:
@@ -31,5 +33,6 @@ private:
     DeviceSettings currentSettings;
     bool isDirty;
     unsigned long lastSaveTime;
-    bool emergencyStopped;
+    std::atomic<bool> emergencyStopped;
+    std::atomic<bool> softwareEmergency{false};
 };

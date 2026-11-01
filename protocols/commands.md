@@ -184,3 +184,9 @@ Phát qua BLE Status Characteristic (Notify) hoặc MQTT Topic `car/led/status`:
    - Control Characteristic của ESP32 đã được cấu hình hỗ trợ cả `WRITE` và `WRITE_NR`.
 3. **Phối hợp Lệnh trên Cùng 1 Characteristic:**
    - Khi người dùng đang kéo slider đổi màu (bắn khung nhị phân liên tục), App cần chặn (debounce) các lệnh JSON nặng để tránh làm phân mảnh bộ đệm nhận diện của ESP32.
+# Vehicle slots / buzzer / LDR (2026-10-30)
+
+Mode `8` = VEHICLE_SLOTS; mode 0–7 giữ ý nghĩa cũ cho preview DIY.
+Firmware nhận JSON `command`: `slot_catalog`, `slot_select`, `vehicle_config`,
+`emergency_stop`. Xem [payload, persistence và whitelist](../docs/VEHICLE_SLOTS.md)
+và [GPIO đang dùng/còn trống](../docs/PINOUT.md). Không dùng slot Brake/Stop.

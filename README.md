@@ -138,6 +138,8 @@ Yêu cầu reset được lưu trước khi khởi động lại; dữ liệu ch
 
 ## Nhận CAN từ bộ giả lập
 
-Firmware đã hỗ trợ nhận `Kan_sim` ID `0x321` / 500 kbit/s, điều khiển xi-nhan,
-hazard, phanh, lùi và dừng. Phía LED dùng **TX GPIO21 / RX GPIO22**; xem
+Firmware hỗ trợ `Kan_sim` ID `0x321` / 500 kbit/s, 5 slot Idle/Left/Right/Hazard/Reverse,
+không dùng phanh; tốc độ chỉ cảnh báo buzzer. Phía LED dùng **TX21 / RX22**;
+buzzer **GPIO18**, LDR **GPIO34**. Xem [toàn bộ chân dùng/trống](docs/PINOUT.md),
+[5 slot và BLE cấu hình](docs/VEHICLE_SLOTS.md), và
 [đấu nối và chạy CAN](docs/CAN.md). Đây là giao thức test, chưa phải CAN Hyundai i10.

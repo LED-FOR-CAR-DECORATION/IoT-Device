@@ -5,6 +5,7 @@
 #include "config.h"
 #include "pin_definitions.h"
 #include "types.h"
+#include <atomic>
 
 #ifndef PIN_HUB75_E
 #define PIN_HUB75_E -1
@@ -16,6 +17,7 @@ public:
 
     void init();
     void setBrightness(uint8_t brightness);
+    void setEmergencyBlank(bool stopped);
     void clear();
     void show();
 
@@ -40,5 +42,6 @@ public:
 private:
     LedDriver();
     MatrixPanel_I2S_DMA* dmaDisplay;
-    uint8_t currentBrightness;
+    std::atomic<uint8_t> currentBrightness;
+    std::atomic<bool> emergencyBlank{false};
 };

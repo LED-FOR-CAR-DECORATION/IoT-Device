@@ -6,6 +6,8 @@
 #include "network/WifiManager.h"
 #include "network/OtaManager.h"
 #include "storage/StorageManager.h"
+#include "storage/VehicleSlots.h"
+#include "core/VehicleOutputs.h"
 #include "utils/ColorUtils.h"
 #include "utils/Logger.h"
 
@@ -545,6 +547,12 @@ void BleManager::handleJsonPayload(const std::string& commandStr) {
     }
 
     const String command = doc["command"] | "";
+    // E-Stop must remain available even while OTA is busy.
+    if (command == "emergency_stop") {
+        if (!doc["active"].is<bool>()) { sendStatusNotification("{\"event\":\"error\",\"error\":\"active_bool_required\"}"); return; }
+        StateManager::getInstance().setSoftwareEmergency(doc["active"].as<bool>());
+        sendStatusNotification(StateManager::getInstance().getTelemetryJson()); return;
+    }
     if (command == "get_ota_info") {
         OtaManager::getInstance().sendInfo(doc["request_id"] | ""); return;
     }
@@ -552,6 +560,37 @@ void BleManager::handleJsonPayload(const std::string& commandStr) {
         OtaManager::getInstance().start(doc["token"] | "",doc["request_id"] | ""); return;
     }
     if (OtaManager::getInstance().isBusy()) return;
+    if (command == "vehicle_config" || command == "slot_select" || command == "slot_catalog") {
+        JsonDocument reply;
+        reply["event"] = command;
+        reply["request_id"] = doc["request_id"] | "";
+        auto& outputs = VehicleOutputs::getInstance();
+        auto& slots = VehicleSlots::getInstance();
+        if (command == "vehicle_config") {
+            const int limit = doc["speed_limit_kmh"] | int(outputs.getLimit());
+            const bool useLdr = doc["ldr_enabled"] | outputs.ldrEnabled();
+            const bool valid = (doc["speed_limit_kmh"].isNull() || doc["speed_limit_kmh"].is<int>()) &&
+                              (doc["ldr_enabled"].isNull() || doc["ldr_enabled"].is<bool>());
+            if (!valid || limit < 6 || limit > 195 || !outputs.configure(limit, useLdr)) reply["error"] = "invalid_config_or_save_failed";
+        }
+        if (command == "slot_select") {
+            int slot = -1;
+            const char* name = doc["slot"] | "";
+            for (int i = 0; i < 5; ++i) if (strcmp(name, VehicleSlots::name(i)) == 0) slot = i;
+            const int preset = doc["preset"].is<int>() ? doc["preset"].as<int>() : -1;
+            if (slot < 0 || preset < 0 || preset > 1 || !slots.select(slot, preset)) reply["error"] = "invalid_preset_or_save_failed";
+            else {
+                StateManager::getInstance().setMode(EffectMode::VEHICLE_SLOTS);
+                EffectManager::getInstance().setMode(EffectMode::VEHICLE_SLOTS);
+            }
+        }
+        reply["speed_limit_kmh"] = outputs.getLimit();
+        reply["ldr_enabled"] = outputs.ldrEnabled();
+        // Compact catalogue: approved preset IDs 0 and 1 for each named slot.
+        reply["allowed_presets"][0] = 0; reply["allowed_presets"][1] = 1;
+        for (int i = 0; i < 5; ++i) reply["slots"][VehicleSlots::name(i)] = slots.preset(i);
+        String payload; serializeJson(reply, payload); sendStatusNotification(payload); return;
+    }
     if (command == "rename_device" || command == "get_device_info") {
         JsonDocument reply;
         reply["request_id"] = doc["request_id"] | "";

@@ -12,6 +12,7 @@
 #include "core/CarSignalService.h"
 #include "core/FactoryReset.h"
 #include "core/FactoryResetButton.h"
+#include "core/VehicleOutputs.h"
 
 #define TAG "MAIN"
 
@@ -19,16 +20,11 @@
 TaskHandle_t ledTaskHandle = nullptr;
 static FactoryResetButton factoryResetButton;
 
-// Emergency Stop (E-Stop) State & Debounce
-static volatile bool g_isEmergencyStopped = false;
-static volatile unsigned long g_lastDebounceTime = 0;
-
-void IRAM_ATTR handleEmergencyStopISR() {
-    unsigned long now = millis();
-    if (now - g_lastDebounceTime > 50) {
-        // LOW = Button pressed (closed to GND), HIGH = Button released
-        g_isEmergencyStopped = (digitalRead(PIN_E_STOP) == LOW);
-        g_lastDebounceTime = now;
+// Hardware outputs run independently of blocking BLE/WiFi/flash operations.
+void vehicleOutputTask(void*) {
+    for (;;) {
+        VehicleOutputs::getInstance().update();
+        vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
 
@@ -56,14 +52,7 @@ void setup() {
 
     // 2. Configure Hardware Emergency Stop (E-Stop)
     pinMode(PIN_E_STOP, INPUT_PULLUP);
-    g_isEmergencyStopped = (digitalRead(PIN_E_STOP) == LOW);
-    StateManager::getInstance().setEmergencyStopped(g_isEmergencyStopped);
-    attachInterrupt(digitalPinToInterrupt(PIN_E_STOP), handleEmergencyStopISR, CHANGE);
-    if (g_isEmergencyStopped) {
-        LOG_W("E_STOP", "System started with Emergency Stop ACTIVE (Button Pressed)!");
-    } else {
-        LOG_I("E_STOP", "Emergency Stop button initialized on GPIO %d (Status: READY)", PIN_E_STOP);
-    }
+    StateManager::getInstance().setEmergencyStopped(digitalRead(PIN_E_STOP) == LOW);
 
     // 3. Initialize State / Flash Storage
     StateManager::getInstance().init();
@@ -73,6 +62,13 @@ void setup() {
 
     // 5. Initialize Hardware Drivers (LED Matrix HUB75)
     LedDriver::getInstance().init();
+    VehicleOutputs::getInstance().init();
+    if (xTaskCreatePinnedToCore(vehicleOutputTask, "VehicleIO", 3072, nullptr, 3, nullptr, CORE_LED_RENDER) != pdPASS) {
+        // Do not continue with unmonitored E-Stop/buzzer outputs.
+        LedDriver::getInstance().setEmergencyBlank(true);
+        digitalWrite(PIN_BUZZER, LOW);
+        while (true) delay(1000);
+    }
 
     // 6. Initialize Effects
     EffectManager::getInstance().init();

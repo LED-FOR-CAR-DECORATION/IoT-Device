@@ -1,5 +1,6 @@
 #include "StateManager.h"
 #include "utils/Logger.h"
+#include "VehicleOutputs.h"
 
 #define TAG "STATE"
 #define PREF_NAMESPACE "car_led"
@@ -13,12 +14,8 @@ StateManager::StateManager() : isDirty(false), lastSaveTime(0), emergencyStopped
 
 void StateManager::init() {
     loadFromNVS();
-    currentSettings.powerOn = true;                          // Always turn display ON on startup
-    currentSettings.currentMode = EffectMode::CUSTOM_PRESET; // Default to Car Mascot Effect
-    if (currentSettings.brightness < 50) {
-        currentSettings.brightness = 180;
-    }
-    LOG_I(TAG, "Initialized: Power ON, Mode = Car Mascot (CUSTOM_PRESET), Brightness = %d", currentSettings.brightness);
+    LOG_I(TAG, "Initialized: saved power=%u mode=%u brightness=%u", currentSettings.powerOn,
+          uint8_t(currentSettings.currentMode), currentSettings.brightness);
 }
 
 DeviceSettings& StateManager::getSettings() {
@@ -67,13 +64,16 @@ void StateManager::loadFromNVS() {
     currentSettings.powerOn = preferences.getBool("pwr", true);
     currentSettings.brightness = preferences.getUChar("bri", 180);
     currentSettings.speed = preferences.getUChar("spd", 50);
-    currentSettings.currentMode = static_cast<EffectMode>(preferences.getUChar("mode", static_cast<uint8_t>(EffectMode::CUSTOM_PRESET)));
+    const bool migrated = preferences.getBool("slots_v1", false);
+    const uint8_t mode = migrated ? preferences.getUChar("mode", static_cast<uint8_t>(EffectMode::VEHICLE_SLOTS)) : uint8_t(EffectMode::VEHICLE_SLOTS);
+    currentSettings.currentMode = mode <= uint8_t(EffectMode::VEHICLE_SLOTS) ? EffectMode(mode) : EffectMode::VEHICLE_SLOTS;
     
     currentSettings.primaryColor.r = preferences.getUChar("cr_r", 0);
     currentSettings.primaryColor.g = preferences.getUChar("cr_g", 150);
     currentSettings.primaryColor.b = preferences.getUChar("cr_b", 255);
     preferences.end();
 
+    if (!migrated) { isDirty = true; saveToNVS(); }
     LOG_I(TAG, "Settings loaded from NVS: Mode=%d, Brightness=%d", 
           static_cast<int>(currentSettings.currentMode), currentSettings.brightness);
 }
@@ -86,6 +86,7 @@ void StateManager::saveToNVS() {
     preferences.putUChar("bri", currentSettings.brightness);
     preferences.putUChar("spd", currentSettings.speed);
     preferences.putUChar("mode", static_cast<uint8_t>(currentSettings.currentMode));
+    preferences.putBool("slots_v1", true);
 
     preferences.putUChar("cr_r", currentSettings.primaryColor.r);
     preferences.putUChar("cr_g", currentSettings.primaryColor.g);
@@ -97,7 +98,7 @@ void StateManager::saveToNVS() {
 }
 
 bool StateManager::isEmergencyStopped() const {
-    return emergencyStopped;
+    return emergencyStopped.load() || softwareEmergency.load();
 }
 
 void StateManager::setEmergencyStopped(bool stopped) {
@@ -111,7 +112,11 @@ String StateManager::getTelemetryJson() const {
     json += "\"speed\":" + String(currentSettings.speed) + ",";
     json += "\"mode\":" + String(static_cast<int>(currentSettings.currentMode)) + ",";
     json += "\"color\":{\"r\":" + String(currentSettings.primaryColor.r) + ",\"g\":" + String(currentSettings.primaryColor.g) + ",\"b\":" + String(currentSettings.primaryColor.b) + "},";
-    json += "\"emergency_stop\":" + String(emergencyStopped ? "true" : "false") + ",";
+    json += "\"emergency_stop\":" + String(isEmergencyStopped() ? "true" : "false") + ",";
+    const auto& outputs = VehicleOutputs::getInstance();
+    json += "\"speed_limit_kmh\":" + String(outputs.getLimit()) + ",";
+    json += "\"overspeed_warning\":" + String(outputs.warningActive() ? "true" : "false") + ",";
+    json += "\"ldr_enabled\":" + String(outputs.ldrEnabled() ? "true" : "false") + ",";
     json += "\"free_heap\":" + String(ESP.getFreeHeap());
     json += "}";
     return json;

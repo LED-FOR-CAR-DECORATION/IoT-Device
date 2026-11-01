@@ -8,6 +8,7 @@
 #include "CustomProjectionEffect.h"
 #include "MarqueeTextEffect.h"
 #include "TurnSignalEffect.h"
+#include "VehicleSlotEffect.h"
 #include <vector>
 #include <memory>
 
@@ -36,6 +37,7 @@ private:
     CustomProjectionEffect customEffect;
     MarqueeTextEffect marqueeEffect;
     TurnSignalEffect turnSignalEffect;
+    VehicleSlotEffect vehicleSlotEffect;
 
     unsigned long lastFrameTime;
     bool displayOverridden;

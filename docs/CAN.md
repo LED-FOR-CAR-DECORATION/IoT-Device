@@ -13,7 +13,7 @@ cho ESP32 phát; firmware LED không gửi application frame.
 | CTX / TXD | GPIO21 |
 | CRX / RXD | GPIO22 |
 
-Phía phát Kan_sim vẫn dùng TX GPIO5 → CTX, RX GPIO4 ← CRX. Nối H ↔ H, L ↔ L,
+Phía phát Kan_sim vẫn dùng TX GPIO18 → CTX, RX GPIO19 ← CRX. Nối H ↔ H, L ↔ L,
 GND chung giữa hai module. Hai đầu bus cần mỗi đầu một điện trở 120 Ω giữa H/L;
 không thêm nếu module đã có sẵn. Tắt toàn bộ nguồn trước khi đo; cả bus có đủ
 hai điện trở thường đo khoảng 60 Ω. Dùng dây H/L xoắn đôi, transceiver active.
@@ -40,50 +40,31 @@ python tools/simulator.py --port COM7
 ## Frame và trạng thái
 
 Chỉ nhận standard data frame ID `0x321`, DLC 8, version byte0 = 1.
-Byte1: bit0–1 turn (0 off, 1 left, 2 right, 3 hazard), bit2 reverse, bit3 brake.
+Byte1: bit0–1 turn (0 off, 1 left, 2 right, 3 hazard), bit2 reverse, bit3 legacy brake (được bỏ qua).
 Byte2–3 speed uint16 little endian theo 0.1 km/h, 0–2000. Byte4 counter;
 byte5–7 và bit4–7 byte1 phải bằng 0. Frame extended/RTR/sai version/reserved/
 speed bị bỏ qua, không làm mới timeout. Counter chỉ chẩn đoán, không chống replay.
 Giao thức này là test riêng, không giải mã Hyundai i10 và không nối bus test vào xe.
 
-Khởi động: UNKNOWN. Nhận hợp lệ: log `[CAR_SIG] CAN turn=... brake=... reverse=...
-speed=... stopped=... counter=...`. Quá 500 ms không có frame hợp lệ: UNKNOWN,
+Khởi động: UNKNOWN. Nhận hợp lệ: log `[CAR_SIG] CAN turn=... reverse=...
+speed=... counter=...`. Quá 500 ms không có frame hợp lệ: UNKNOWN,
 bỏ toàn bộ override ô tô và trả về hiệu ứng nền. Không suy mất CAN thành xe dừng.
 Frame hợp lệ trở lại tự khôi phục. Mất ACC/USB có thể thêm độ trễ watchdog phía
 sender trước khi ngừng CAN (xem Kan_sim/docs/ACC.md).
 
-## Hiển thị trên LED
+## Hiển thị, buzzer và cấu hình hiện tại
 
-Thứ tự ưu tiên khi power đang bật:
-1. Trái/phải/hazard: hiệu ứng mũi tên vàng hiện có; nếu đồng thời phanh hoặc lùi
-   thì vạch dưới cùng màu đỏ (phanh) hoặc trắng (lùi).
-2. Phanh: nền đỏ, chữ BRAKE trắng.
-3. Lùi: nền trắng, chữ REVERSE đen.
-4. Dừng (speed = 0): chữ STOP đỏ trên nền đen.
-5. Đang chạy, không có tín hiệu: hiệu ứng nền do ứng dụng chọn.
+Đã chuyển sang 5 slot: **Idle / Left / Right / Hazard / Reverse**.
+Ưu tiên Hazard > Reverse > Left/Right > Idle; E-Stop và Power OFF ưu tiên cao hơn.
+Bỏ hiệu ứng phanh và STOP; tốc độ 0 dùng Idle, tốc độ chỉ dùng cho buzzer.
+Xem [5 slot và lệnh BLE](VEHICLE_SLOTS.md) và [bảng chân đầy đủ](PINOUT.md).
 
-Power OFF vẫn tắt màn hình, không bị CAN bật lại. Trạng thái CAN không lưu NVS,
-không đổi hiệu ứng nền đang chọn. Mất override sẽ yêu cầu vẽ lại custom canvas.
-Phanh chỉ là bit bật/tắt; ga/RPM/góc lái chưa nằm trong frame test.
+- RESET hoặc mất CAN: Idle (mode 8).
+- LEFT/RIGHT/HAZARD: slot tương ứng.
+- REVERSE ON: Reverse; thêm HAZARD vẫn Hazard; thêm LEFT khi đang R vẫn Reverse.
+- SPEED 65 liên tục 2 giây: buzzer ngắt quãng; SPEED 55: tắt.
+- BRAKE của sender cũ không làm thay đổi LED/buzzer.
+- E-Stop: tắt màn hình và buzzer; LED Power OFF không tắt cảnh báo tốc độ.
 
-Serial L/R/H/S/0 và ? vẫn dùng được khi không có CAN mới. CAN mới có ưu tiên và
-xóa trạng thái giả lập cũ; Serial không ghi đè khi CAN đang hợp lệ. S/0 là tắt
-xi-nhan test, không phải tín hiệu xe dừng. `?` in nguồn CAN/SERIAL/UNKNOWN.
-
-## Checklist thử trên bàn
-
-- Sender RESET → LED STOP; SPEED 25 → trở lại hiệu ứng nền.
-- LEFT / RIGHT / HAZARD / OFF → mũi tên đúng; BRAKE ON/OFF → nền đỏ/về nền.
-- REVERSE ON + SPEED 5 → nền trắng; STOP với reverse OFF/brake OFF → STOP.
-- Thử đồng thời hazard + brake: mũi tên và vạch đỏ.
-- PAUSE sender hoặc tháo bus → log STALE và trở lại nền sau hơn 500 ms.
-- Khởi động LED không có sender → không hiện STOP; BLE/WiFi vẫn dùng được.
-
-Unit suite `test_can_signals` kiểm tra decoder, frame lỗi không sửa trạng thái,
-timeout qua tràn millis và thứ tự ưu tiên; cần ESP32 để thực thi Unity:
-
-```powershell
-pio test -e esp32dev-can-test --without-uploading --without-testing
-# Chạy test trên board ESP32 dự phòng, sẽ nạp firmware test:
-pio test -e esp32dev-can-test --upload-port COM9 --test-port COM9
-```
+Serial L/R/H/S/0 và ? là fallback khi không có CAN mới. Mode 0–7 là preview
+legacy; dùng mode 8 để phát Idle theo bộ mẫu slot khi không có tín hiệu ưu tiên.

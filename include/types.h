@@ -16,7 +16,8 @@ enum class EffectMode : uint8_t {
     CHASE_FLOW,
     WELCOME_CAR,
     CUSTOM_PRESET,
-    MARQUEE_TEXT
+    MARQUEE_TEXT,
+    VEHICLE_SLOTS
 };
 
 // Automotive Turn Signal States
@@ -50,7 +51,7 @@ struct DeviceSettings {
         : powerOn(true),
           brightness(180),
           speed(50),
-          currentMode(EffectMode::WELCOME_CAR),
+          currentMode(EffectMode::VEHICLE_SLOTS),
           primaryColor(0, 150, 255),    // Default Ice Blue
           secondaryColor(255, 0, 120) {} // Neon Pink
 };

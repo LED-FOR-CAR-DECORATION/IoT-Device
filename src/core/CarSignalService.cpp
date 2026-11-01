@@ -79,12 +79,11 @@ void CarSignalService::update() {
             snapshot = next;
             portEXIT_CRITICAL(&stateMux);
             staleReported = false;
-            if (!old.known || next.turn != old.turn || next.brake != old.brake ||
+            if (!old.known || next.turn != old.turn ||
                 next.reverse != old.reverse || millis() - lastLog >= 1000) {
                 lastLog = millis();
-                LOG_I(TAG, "CAN turn=%u brake=%u reverse=%u speed=%.1f stopped=%u counter=%u",
-                      next.turn, next.brake, next.reverse, next.speed / 10.0,
-                      next.speed == 0, next.counter);
+                LOG_I(TAG, "CAN turn=%u reverse=%u speed=%.1f counter=%u",
+                      next.turn, next.reverse, next.speed / 10.0, next.counter);
             }
         }
     }
@@ -105,9 +104,9 @@ void CarSignalService::update() {
             case 'S': case 's': case '0': setState(TurnSignalState::IDLE); break;
             case '?': {
                 const auto s = getSnapshot();
-                LOG_I(TAG, "source=%s signal=%s brake=%u reverse=%u speed=%.1f",
+                LOG_I(TAG, "source=%s signal=%s reverse=%u speed=%.1f",
                       !s.known ? "UNKNOWN" : s.fromCan ? "CAN" : "SERIAL",
-                      getStateName(), s.brake, s.reverse, s.speed / 10.0);
+                      getStateName(), s.reverse, s.speed / 10.0);
                 break;
             }
             default: break;

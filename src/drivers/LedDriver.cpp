@@ -37,7 +37,8 @@ void LedDriver::init() {
         return;
     }
 
-    dmaDisplay->setBrightness8(currentBrightness);
+    emergencyBlank = digitalRead(PIN_E_STOP) == LOW;
+    dmaDisplay->setBrightness8(emergencyBlank ? 0 : currentBrightness.load());
     dmaDisplay->clearScreen();
 
     LOG_I(TAG, "HUB75 DMA Matrix %dx%d Initialized successfully!", MATRIX_WIDTH, MATRIX_HEIGHT);
@@ -46,8 +47,16 @@ void LedDriver::init() {
 void LedDriver::setBrightness(uint8_t brightness) {
     currentBrightness = brightness;
     if (dmaDisplay) {
-        dmaDisplay->setBrightness8(brightness);
+        dmaDisplay->setBrightness8(emergencyBlank.load() ? 0 : brightness);
+        if (emergencyBlank.load()) dmaDisplay->setBrightness8(0);
     }
+}
+
+void LedDriver::setEmergencyBlank(bool stopped) {
+    const bool previous = emergencyBlank.exchange(stopped);
+    if (dmaDisplay && stopped) dmaDisplay->setBrightness8(0);
+    // Rendering task restores brightness on release, after selecting a fresh frame.
+    if (dmaDisplay && stopped && !previous) dmaDisplay->clearScreen();
 }
 
 void LedDriver::clear() {

@@ -11,7 +11,7 @@ bool completePending() {
     if (!reset.getBool("pending", false)) { reset.end(); return true; }
     LOG_W("RESET", "Restoring factory defaults...");
     bool success = true;
-    for (const char* name : {"ble_identity", "car_led", "wifi_cfg"}) {
+    for (const char* name : {"ble_identity", "car_led", "wifi_cfg", "vehicle_slots", "vehicle_cfg"}) {
         Preferences settings;
         if (!settings.begin(name, false)) { success = false; continue; }
         if (!settings.clear()) success = false;
