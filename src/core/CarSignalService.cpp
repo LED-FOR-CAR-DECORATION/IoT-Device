@@ -107,6 +107,14 @@ void CarSignalService::update() {
                 LOG_I(TAG, "source=%s signal=%s reverse=%u speed=%.1f",
                       !s.known ? "UNKNOWN" : s.fromCan ? "CAN" : "SERIAL",
                       getStateName(), s.reverse, s.speed / 10.0);
+                twai_status_info_t st = {};
+                if (twai_get_status_info(&st) == ESP_OK) {
+                    LOG_I(TAG, "TWAI st=%d tec=%lu rec=%lu errs=%lu rx_q=%lu missed=%lu",
+                          (int)st.state, (unsigned long)st.tx_error_counter,
+                          (unsigned long)st.rx_error_counter, (unsigned long)st.bus_error_count,
+                          (unsigned long)st.msgs_to_rx, (unsigned long)st.rx_missed_count);
+                }
+                LOG_I(TAG, "PINS: TX(GPIO%d)=%d RX(GPIO%d)=%d", PIN_CAN_TX, digitalRead(PIN_CAN_TX), PIN_CAN_RX, digitalRead(PIN_CAN_RX));
                 break;
             }
             default: break;

@@ -89,7 +89,7 @@ Nối từ các chân GPIO của ESP32 sang đầu cắm HUB75 trên tấm P5:
       (GPIO 27)  B1   [ 3]  │ • │ • │  [ 4]   GND  (Nối GND ESP32)
       (GPIO 14)  R2   [ 5]  │ • │ • │  [ 6]   G2   (GPIO 12)
       (GPIO 13)  B2   [ 7]  │ • │ • │  [ 8]   GND  (Nối GND ESP32)
-      (GPIO 23)   A   [ 9]  │ • │ • │  [10]    B   (GPIO 19)
+      (GPIO 23)   A   [ 9]  │ • │ • │  [10]m    B   (GPIO 19)
       (GPIO  5)   C   [11]  │ • │ • │  [12]    D   (GPIO 17)
       (GPIO 16) CLK   [13]  │ • │ • │  [14]  LAT   (GPIO 4)
       (GPIO 15)  OE   [15]  │ • │ • │  [16]   GND  (Nối GND ESP32)
@@ -100,12 +100,7 @@ Nối từ các chân GPIO của ESP32 sang đầu cắm HUB75 trên tấm P5:
 - Chân **`C`** (Common): Nối vào chân **`GND`** của ESP32.
 - Chân **`NO`** (Normally Open): Nối vào chân **`GPIO 32`** của ESP32.
 - Chân **`NC`**: Để trống.
-- *Nguyên lý:* Mặc định chân GPIO 32 được kéo lên mức HIGH (3.3V). Khi bấm nút, tiếp điểm đóng kéo GPIO 32 về mức LOW (0V) $\rightarrow$ ESP32 ngắt hiển thị LED ngay tức thì và gửi sự kiện E-Stop.
-
-### 3.4. Kết nối Máy tính & Giả lập Tín hiệu Ô tô
-- Cắm cáp USB nối Laptop với ESP32.
-- Mở **Serial Monitor** (Baud rate: **115200**).
-- Gõ các phím sau vào Serial Monitor để giả lập tín hiệu xe ô tô:
+- *Nguyên lý:* Mặc định chân GPIO 32 được kéo lên mức HIGH (3.3V). Khi bấm nút, tiếp điểm đóng kéo GPIO 32 về mức LOW (0V) $\rightarrow$ ESP32 ngắt hiển thị LED ngay tức thì và gửi sự kiện E-Stop. xe ô tô:
   - Phím **`L`** hoặc **`l`**: Giả lập Xi-nhan Trái (Mũi tên đuổi màu vàng sang trái `<<<`).
   - Phím **`R`** hoặc **`r`**: Giả lập Xi-nhan Phải (Mũi tên đuổi màu vàng sang phải `>>>`).
   - Phím **`H`** hoặc **`h`**: Giả lập Đèn cảnh báo khẩn cấp Hazard (Mũi tên đôi bung sang 2 bên `<<< >>>`).
