@@ -19,6 +19,7 @@
 // Task handles
 TaskHandle_t ledTaskHandle = nullptr;
 static FactoryResetButton factoryResetButton;
+static bool canStarted = false;
 
 // Hardware outputs run independently of blocking BLE/WiFi/flash operations.
 void vehicleOutputTask(void*) {
@@ -79,8 +80,11 @@ void setup() {
     MqttManager::getInstance().init();
     OtaManager::getInstance().init();
 
-    // 8. Initialize CAN receiver and fallback Serial simulator.
+    // Standard firmware starts CAN immediately. Demo builds gate it in loop().
+#if !CARLED_OTA_CAN_DEMO
     CarSignalService::getInstance().init();
+    canStarted = true;
+#endif
 
     // 9. Spawn high-priority LED Render Task on Core 1
     xTaskCreatePinnedToCore(
@@ -102,7 +106,16 @@ void loop() {
     }
 
     // 1. Receive CAN vehicle state and process fallback Serial commands.
-    CarSignalService::getInstance().update();
+#if CARLED_OTA_CAN_DEMO == 2
+    if (!canStarted && OtaManager::getInstance().isDemoUpdateConfirmed()) {
+        CarSignalService::getInstance().init();
+        canStarted = true;
+        LOG_I(TAG, "CAN demo enabled after OTA confirmation");
+    }
+#endif
+    if (canStarted) {
+        CarSignalService::getInstance().update();
+    }
 
     // 2. Background polling on Core 0
     BleManager::getInstance().update();

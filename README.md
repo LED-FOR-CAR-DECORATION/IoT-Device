@@ -138,6 +138,17 @@ Yêu cầu reset được lưu trước khi khởi động lại; dữ liệu ch
 
 ## Nhận CAN từ bộ giả lập
 
+Để demo CAN chỉ hoạt động sau OTA, build hai image riêng:
+
+| Bước | Lệnh | Hành vi |
+| --- | --- | --- |
+| Chuẩn bị firmware ban đầu | `pio run -e esp32dev-ota-demo-before` | Phiên bản `1.0.0`. CAN và mô phỏng Serial chưa chạy. |
+| Tạo bản cập nhật | `pio run -e esp32dev-ota-demo-after` | Phiên bản `1.1.0`. Upload file `.pio/build/esp32dev-ota-demo-after/firmware.bin` qua luồng OTA. |
+
+Nạp bản `before` qua USB lên board demo, rồi dùng app để tải bản `after` qua Wi-Fi. Sau khi thiết bị reboot và chạy ổn định khoảng 15 giây, log serial sẽ có `CAN demo enabled after OTA confirmation`. Lúc đó bộ giả lập CAN mới có thể cấp tín hiệu cho firmware. Bản `after` kiểm tra dấu xác nhận OTA của phiên bản và phân vùng đang chạy.
+
+Trước khi build để nạp thật, tạo `include/ota_config.h` từ [ota_config.example.h](include/ota_config.example.h). Thiết bị cần URL HTTPS và CA của backend có API tạo phiên OTA, manifest và tải file firmware. API DEV-10 chỉ kiểm tra phiên bản.
+
 Firmware hỗ trợ `Kan_sim` ID `0x321` / 500 kbit/s, 5 slot Idle/Left/Right/Hazard/Reverse,
 không dùng phanh; tốc độ chỉ cảnh báo buzzer. Phía LED dùng **TX21 / RX22**;
 buzzer **GPIO18**, LDR **GPIO34**. Xem [toàn bộ chân dùng/trống](docs/PINOUT.md),

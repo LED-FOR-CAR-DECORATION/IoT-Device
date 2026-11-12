@@ -27,6 +27,11 @@ static String deviceId() {
     char text[13]; snprintf(text,sizeof(text),"%02X%02X%02X%02X%02X%02X",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
     return String(text);
 }
+#if CARLED_OTA_CAN_DEMO == 2
+static String demoImageKey(const esp_partition_t* partition) {
+    return String(partition->address, HEX) + ":" + FIRMWARE_VERSION;
+}
+#endif
 static void emit(const char* state,int progress,const String& id,const char* error="") {
     JsonDocument doc; doc["event"]="ota_status"; doc["state"]=state;
     doc["progress"]=progress; doc["request_id"]=id; doc["error"]=error;
@@ -59,7 +64,18 @@ void OtaManager::earlyBoot() {
     } else if (target) prefs.clear();
     prefs.end();
 }
-void OtaManager::init() { rotateNonce(); healthySince=millis(); }
+void OtaManager::init() {
+    rotateNonce();
+    healthySince = millis();
+#if CARLED_OTA_CAN_DEMO == 2
+    const auto* running = esp_ota_get_running_partition();
+    Preferences prefs;
+    if (running && prefs.begin("ota_state", true)) {
+        demoUpdateConfirmed = prefs.getString("can_demo") == demoImageKey(running);
+        prefs.end();
+    }
+#endif
+}
 void OtaManager::sendInfo(const String& id) {
     JsonDocument doc; doc["event"]="ota_info"; doc["request_id"]=id;
     doc["device_id"]=deviceId(); doc["version"]=carledFirmwareMarker+10; doc["hardware"]=carledHardwareMarker+10;
@@ -153,9 +169,26 @@ void OtaManager::run() {
 void OtaManager::update() {
     if (!busy && healthySince && millis()-healthySince>15000) {
         esp_ota_img_states_t state;
-        if (esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)==ESP_OK && state==ESP_OTA_IMG_PENDING_VERIFY)
-            esp_ota_mark_app_valid_cancel_rollback();
-        Preferences prefs; if (prefs.begin("ota_state",false)) { prefs.clear(); prefs.end(); }
+        const auto* running = esp_ota_get_running_partition();
+        if (esp_ota_get_state_partition(running, &state) == ESP_OK
+                && state == ESP_OTA_IMG_PENDING_VERIFY
+                && esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) {
+            healthySince = millis();
+            return;
+        }
+        Preferences prefs;
+        if (prefs.begin("ota_state", false)) {
+#if CARLED_OTA_CAN_DEMO == 2
+            if (running && prefs.getUInt("target", 0) == running->address
+                    && prefs.getBool("attempted", false)) {
+                demoUpdateConfirmed = prefs.putString("can_demo", demoImageKey(running)) > 0;
+            }
+#endif
+            prefs.remove("target");
+            prefs.remove("previous");
+            prefs.remove("attempted");
+            prefs.end();
+        }
         healthySince=0;
     }
     if (!busy) return;
