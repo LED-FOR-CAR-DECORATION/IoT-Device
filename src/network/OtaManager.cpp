@@ -117,8 +117,10 @@ void OtaManager::run() {
         if (status<0) {
             char detail[96]={};
             const int tlsError=tls.lastError(detail,sizeof(detail));
-            LOG_E("OTA","%s request failed: %s (http=%d tls=%d %s)",stage,
-                  HTTPClient::errorToString(status).c_str(),status,tlsError,detail);
+            // TLS needs ~40 KB of contiguous heap; low numbers here mean an allocation failure.
+            LOG_E("OTA","%s request failed: %s (http=%d tls=%d %s) heap=%u maxBlock=%u",stage,
+                  HTTPClient::errorToString(status).c_str(),status,tlsError,detail,
+                  (unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMaxAllocHeap());
             if (tlsError) snprintf(code,sizeof(code),"%s_tls_%d",stage,tlsError);
             else snprintf(code,sizeof(code),"%s_conn_%d",stage,status);
         } else if (status!=200) {
