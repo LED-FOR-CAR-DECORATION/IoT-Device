@@ -2,6 +2,7 @@
 #include "BleManager.h"
 #include "WifiManager.h"
 #include "config.h"
+#include "utils/Logger.h"
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -109,10 +110,32 @@ void OtaManager::run() {
     HTTPClient http; http.setConnectTimeout(15000); http.setTimeout(15000);
     http.useHTTP10(true);
     http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+    // Reports why a request failed (TLS code, HTTP status or bad length) instead of
+    // one generic code, so the app and serial log show the real cause.
+    auto rejectRequest=[&](const char* stage,int status,int length,long expected) {
+        char code[48];
+        if (status<0) {
+            char detail[96]={};
+            const int tlsError=tls.lastError(detail,sizeof(detail));
+            LOG_E("OTA","%s request failed: %s (http=%d tls=%d %s)",stage,
+                  HTTPClient::errorToString(status).c_str(),status,tlsError,detail);
+            if (tlsError) snprintf(code,sizeof(code),"%s_tls_%d",stage,tlsError);
+            else snprintf(code,sizeof(code),"%s_conn_%d",stage,status);
+        } else if (status!=200) {
+            LOG_E("OTA","%s HTTP %d",stage,status);
+            snprintf(code,sizeof(code),"%s_http_%d",stage,status);
+        } else {
+            LOG_E("OTA","%s bad length %d (expected %ld)",stage,length,expected);
+            snprintf(code,sizeof(code),"%s_len_%d",stage,length);
+        }
+        http.end(); fail(code);
+    };
     String path=String(OTA_API_BASE)+"/api/firmware/downloads/"+token;
     if (!http.begin(tls,path+"/manifest")) { fail("https_failed"); return; }
     int status=http.GET();
-    if (status!=200 || http.getSize()==0 || http.getSize()>2048) { http.end(); fail("manifest_rejected"); return; }
+    if (status!=200 || http.getSize()==0 || http.getSize()>2048) {
+        rejectRequest("manifest",status,http.getSize(),2048); return;
+    }
     // Jackson responses need not carry Content-Length. HTTP/1.0 avoids chunk
     // framing; HTTPClient reads until close when the JSON size is unknown.
     String manifest=http.getString(); http.end();
@@ -128,7 +151,9 @@ void OtaManager::run() {
     if (!partition || size<288 || size>partition->size) { fail("image_too_large"); return; }
     if (!http.begin(tls,path+"/binary")) { fail("https_failed"); return; }
     status=http.GET();
-    if (status!=200 || http.getSize()!=(int)size) { http.end(); fail("download_rejected"); return; }
+    if (status!=200 || http.getSize()!=(int)size) {
+        rejectRequest("download",status,http.getSize(),(long)size); return;
+    }
     esp_ota_handle_t handle;
     if (esp_ota_begin(partition,size,&handle)!=ESP_OK) { http.end(); fail("flash_begin_failed"); return; }
     mbedtls_sha256_context sha; mbedtls_sha256_init(&sha); mbedtls_sha256_starts_ret(&sha,0);
