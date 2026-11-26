@@ -319,7 +319,8 @@ void CustomProjectionEffect::floodFill(int16_t startX, int16_t startY, uint16_t 
 
 void CustomProjectionEffect::clearFrames() {
     if (xSemaphoreTake(frameMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        pixelBuffer.clear();
+        // Release the memory, not just the contents; update() reloads from flash when needed.
+        std::vector<uint16_t>().swap(pixelBuffer);
         hasValidPattern = false;
         isLiveDrawingActive = false;
         currentFrameIndex = 0;

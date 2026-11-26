@@ -5,6 +5,7 @@
 #include "core/VehicleOutputs.h"
 #include "storage/VehicleSlots.h"
 #include "utils/Logger.h"
+#include "network/OtaManager.h"
 
 #define TAG "EFFECTS"
 
@@ -97,6 +98,24 @@ void EffectManager::update() {
         led.clear();
         led.show();
         return;
+    }
+
+    // The OTA TLS handshake needs ~50 KB of heap. While it runs, freeze the panel on its
+    // last image and free the projection frames (4 KB per frame). If the update fails,
+    // the projection effect reloads them from flash on its next update.
+    if (OtaManager::getInstance().isBusy()) {
+        if (!otaPaused) {
+            otaPaused = true;
+            customEffect.clearFrames();
+            LOG_I("EFFECT", "OTA running: rendering paused, projection frames released (heap=%u maxBlock=%u)",
+                  (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+        }
+        return;
+    }
+    if (otaPaused) {
+        otaPaused = false;
+        displayOverridden = true; // forces a full redraw below
+        if (activeEffect) activeEffect->init();
     }
 
     // Set brightness

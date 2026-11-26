@@ -120,7 +120,9 @@ void loop() {
     // 2. Background polling on Core 0
     BleManager::getInstance().update();
     WifiManager::getInstance().update();
-    MqttManager::getInstance().update();
+    // Each MQTT reconnect blocks this loop for up to 3 s and opens a socket; skip it
+    // while OTA runs so the TLS handshake gets the memory and progress keeps flowing.
+    if (!OtaManager::getInstance().isBusy()) MqttManager::getInstance().update();
     OtaManager::getInstance().update();
 
     // Periodic Telemetry Heartbeat (5s) for BLE and MQTT

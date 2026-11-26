@@ -41,4 +41,5 @@ private:
 
     unsigned long lastFrameTime;
     bool displayOverridden;
+    bool otaPaused = false;
 };

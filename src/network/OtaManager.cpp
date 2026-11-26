@@ -143,6 +143,9 @@ void OtaManager::start(const String& capability,const String& id) {
 void OtaManager::worker(void* arg) { static_cast<OtaManager*>(arg)->run(); vTaskDelete(nullptr); }
 void OtaManager::fail(const char* code) { snprintf(failure,sizeof(failure),"%s",code); result.store(1); }
 void OtaManager::run() {
+    // Give the LED task a frame to release the projection buffers before TLS allocates.
+    delay(50);
+    LOG_I("OTA","start: heap=%u maxBlock=%u",(unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMaxAllocHeap());
     if (time(nullptr)<1700000000) {
         configTime(0,0,"pool.ntp.org","time.google.com"); unsigned long started=millis();
         while (time(nullptr)<1700000000 && millis()-started<15000) delay(100);

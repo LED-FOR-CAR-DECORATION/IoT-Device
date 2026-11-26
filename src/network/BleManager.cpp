@@ -394,7 +394,9 @@ void BleManager::handleProjectionFinish(const uint8_t* frame, size_t length) {
         sendStatusNotification("{\"event\":\"upload_error\",\"error\":\"flash_write_fail\"}");
     }
 
-    transferBuffer.clear();
+    // clear() keeps the capacity; swap actually returns the upload's memory to the heap
+    // (OTA's TLS handshake needs it).
+    std::vector<uint8_t>().swap(transferBuffer);
 }
 
 void BleManager::handleDrawPixel(const uint8_t* frame, size_t length) {
