@@ -24,6 +24,11 @@ private:
     String currentPass;
     WebServer server;
     bool webServerStarted;
+    // Set by the Wi-Fi event task, consumed in update(); reports one failure per join attempt.
+    volatile uint8_t lastDisconnectReason = 0;
+    volatile bool joinPending = false;
+    bool eventsRegistered = false;
+    void registerWifiEvents();
 
     void loadFromNVS();
     void saveToNVS(const String& ssid, const String& password);

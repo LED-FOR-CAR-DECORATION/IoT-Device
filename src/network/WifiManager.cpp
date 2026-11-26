@@ -313,11 +313,24 @@ void WifiManager::connectNewWifi(const String& ssid, const String& password) {
     LOG_I(TAG, "Initiating connection to new Wi-Fi: %s...", ssid.c_str());
     WiFi.disconnect();
     WiFi.mode(WIFI_STA);
+    lastDisconnectReason = 0;
+    joinPending = true;
     WiFi.begin(currentSsid.c_str(), currentPass.c_str());
     lastReconnectAttempt = millis();
 }
 
+void WifiManager::registerWifiEvents() {
+    if (eventsRegistered) return;
+    eventsRegistered = true;
+    WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+        uint8_t reason = info.wifi_sta_disconnected.reason;
+        // ASSOC_LEAVE (8) is our own WiFi.disconnect() before a new join, not a failure.
+        if (reason != WIFI_REASON_ASSOC_LEAVE) WifiManager::getInstance().lastDisconnectReason = reason;
+    }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+}
+
 void WifiManager::init() {
+    registerWifiEvents();
     loadFromNVS();
     WiFi.mode(WIFI_STA);
     WiFi.begin(currentSsid.c_str(), currentPass.c_str());
@@ -481,6 +494,7 @@ void WifiManager::update() {
     if (WiFi.status() == WL_CONNECTED) {
         if (!connected) {
             connected = true;
+            joinPending = false;
             LOG_I(TAG, "Wi-Fi Connected! IP: %s (SSID: %s)", WiFi.localIP().toString().c_str(), currentSsid.c_str());
             startWebServer();
             BleManager::getInstance().sendStatusNotification(
@@ -495,6 +509,17 @@ void WifiManager::update() {
             connected = false;
             LOG_W(TAG, "Wi-Fi Disconnected!");
             BleManager::getInstance().sendStatusNotification("{\"event\":\"wifi_disconnected\"}");
+        }
+
+        // Tell the app why a credentials-from-BLE join failed (wrong password, AP not found, ...)
+        // instead of leaving it to time out. Background reconnects keep retrying silently.
+        uint8_t reason = lastDisconnectReason;
+        if (joinPending && reason != 0) {
+            joinPending = false;
+            LOG_W(TAG, "Wi-Fi join failed for '%s' (reason %u)", currentSsid.c_str(), reason);
+            BleManager::getInstance().sendStatusNotification(
+                "{\"event\":\"wifi_failed\",\"ssid\":\"" + currentSsid + "\",\"reason\":" + String(reason) + "}"
+            );
         }
 
         if (millis() - lastReconnectAttempt > RECONNECT_INTERVAL_MS) {
