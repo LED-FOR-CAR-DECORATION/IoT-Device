@@ -181,7 +181,11 @@ void OtaManager::start(const String& capability,const String& id) {
     if (!WifiManager::getInstance().isConnected()) { busy=false; emit("error",0,id,"wifi_required"); return; }
     token=capability; requestId=id; sessionNonce=nonce; rotateNonce();
     progress=0; result=0; lastProgress=-1;
-    if (xTaskCreatePinnedToCore(worker,"https_ota",12288,this,1,nullptr,0)!=pdPASS) {
+    // Priority 0 = same as IDLE0. The TLS handshake runs several seconds of uninterrupted
+    // ECDSA P-384 maths; at priority 1 it starved IDLE0 and the task watchdog (5 s)
+    // rebooted the chip mid-handshake. At equal priority FreeRTOS time-slices the two,
+    // so IDLE0 still feeds the watchdog; Wi-Fi/BLE tasks keep their higher priority.
+    if (xTaskCreatePinnedToCore(worker,"https_ota",12288,this,tskIDLE_PRIORITY,nullptr,0)!=pdPASS) {
         token=""; busy=false; emit("error",0,id,"out_of_memory");
     } else emit("starting",0,id);
 }
@@ -323,9 +327,10 @@ void OtaManager::update() {
                 demoUpdateConfirmed = prefs.putString("can_demo", demoImageKey(running)) > 0;
             }
 #endif
-            prefs.remove("target");
-            prefs.remove("previous");
-            prefs.remove("attempted");
+            // Only remove keys that exist; Preferences logs an error for missing ones.
+            for (const char* key : {"target","previous","attempted"}) {
+                if (prefs.isKey(key)) prefs.remove(key);
+            }
             prefs.end();
         }
         healthySince=0;
