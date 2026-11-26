@@ -100,12 +100,17 @@ void EffectManager::update() {
         return;
     }
 
-    // The OTA TLS handshake needs ~50 KB of heap. While it runs, freeze the panel on its
-    // last image and free the projection frames (4 KB per frame). If the update fails,
-    // the projection effect reloads them from flash on its next update.
+    // The OTA TLS handshake needs ~50 KB of heap. While it runs, blank the panel and
+    // free the projection frames (4 KB per frame). Blanking also removes the panel's
+    // current draw while Wi-Fi and flash writes peak, so a weak 5 V supply does not
+    // brown out. If the update fails, normal rendering (and brightness) resumes and the
+    // projection effect reloads its frames from flash.
     if (OtaManager::getInstance().isBusy()) {
         if (!otaPaused) {
             otaPaused = true;
+            led.setBrightness(0);
+            led.clear();
+            led.show();
             customEffect.clearFrames();
             LOG_I("EFFECT", "OTA running: rendering paused, projection frames released (heap=%u maxBlock=%u)",
                   (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());

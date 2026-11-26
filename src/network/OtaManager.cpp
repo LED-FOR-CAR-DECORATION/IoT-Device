@@ -21,6 +21,41 @@
 #define OTA_ROOT_CA ""
 #endif
 #include "OtaTlsSnapshot.h"
+#include <esp_attr.h>
+
+// OTA progress breadcrumb in RTC memory. It survives panics, watchdog and software
+// resets (not a full power loss), so after an unexpected reboot the next boot can say
+// which OTA step was running. Also logged live so the serial monitor shows the step.
+namespace {
+enum OtaStage : uint8_t { STAGE_IDLE, STAGE_CLOCK, STAGE_MANIFEST, STAGE_BINARY_REQUEST,
+                          STAGE_FLASH_BEGIN, STAGE_DOWNLOAD, STAGE_FINALIZE, STAGE_REBOOT };
+const char* const STAGE_NAMES[]={"idle","clock_sync","manifest_tls","binary_request",
+                                  "flash_begin","downloading","finalizing","rebooting"};
+constexpr uint32_t STAGE_MAGIC=0x07A5EED1;
+RTC_NOINIT_ATTR uint32_t rtcStageMagic;
+RTC_NOINIT_ATTR uint32_t rtcStage; // stage | (percent << 8)
+String bootReport;
+
+void setStage(OtaStage stage,int percent=0) {
+    rtcStageMagic=STAGE_MAGIC; rtcStage=stage|(uint32_t(percent)<<8);
+    LOG_I("OTA","stage %s %d%% heap=%u maxBlock=%u",STAGE_NAMES[stage],percent,
+          (unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMaxAllocHeap());
+}
+const char* resetName(esp_reset_reason_t reason) {
+    switch (reason) {
+        case ESP_RST_POWERON: return "power_on";
+        case ESP_RST_EXT: return "external_pin";
+        case ESP_RST_SW: return "software";
+        case ESP_RST_PANIC: return "panic";
+        case ESP_RST_INT_WDT: return "interrupt_watchdog";
+        case ESP_RST_TASK_WDT: return "task_watchdog";
+        case ESP_RST_WDT: return "other_watchdog";
+        case ESP_RST_DEEPSLEEP: return "deep_sleep";
+        case ESP_RST_BROWNOUT: return "brownout";
+        default: return "unknown";
+    }
+}
+}
 
 // DIAGNOSTIC: logs one line per certificate while mbedtls checks the snapshot chain.
 static int logVerifiedCert(void*, mbedtls_x509_crt* crt, int depth, uint32_t* flags) {
@@ -110,6 +145,13 @@ void OtaManager::earlyBoot() {
 void OtaManager::init() {
     rotateNonce();
     healthySince = millis();
+    bootReport=String("reset=")+resetName(esp_reset_reason());
+    const uint8_t lastStage=rtcStage&0xff;
+    if (rtcStageMagic==STAGE_MAGIC && lastStage!=STAGE_IDLE && lastStage<=STAGE_REBOOT) {
+        bootReport+=String(", previous OTA stopped at ")+STAGE_NAMES[lastStage]+" "+String(rtcStage>>8)+"%";
+    }
+    rtcStageMagic=STAGE_MAGIC; rtcStage=STAGE_IDLE;
+    LOG_W("OTA","boot: %s",bootReport.c_str());
 #if CARLED_OTA_CAN_DEMO == 2
     const auto* running = esp_ota_get_running_partition();
     Preferences prefs;
@@ -126,6 +168,9 @@ void OtaManager::sendInfo(const String& id) {
     doc["configured"]=String(OTA_API_BASE).startsWith("https://") && strlen(OTA_ROOT_CA)>0;
     doc["busy"]=busy.load();
     doc["healthy"]=healthySince==0;
+    doc["last_reset"]=bootReport;
+    // Repeated here because the serial monitor usually reconnects after the boot lines.
+    if (!busy.load()) LOG_I("OTA","boot: %s",bootReport.c_str());
     String json; serializeJson(doc,json); BleManager::getInstance().sendStatusNotification(json);
 }
 void OtaManager::start(const String& capability,const String& id) {
@@ -141,11 +186,15 @@ void OtaManager::start(const String& capability,const String& id) {
     } else emit("starting",0,id);
 }
 void OtaManager::worker(void* arg) { static_cast<OtaManager*>(arg)->run(); vTaskDelete(nullptr); }
-void OtaManager::fail(const char* code) { snprintf(failure,sizeof(failure),"%s",code); result.store(1); }
+void OtaManager::fail(const char* code) {
+    LOG_E("OTA","failed: %s",code);
+    rtcStage=STAGE_IDLE;
+    snprintf(failure,sizeof(failure),"%s",code); result.store(1);
+}
 void OtaManager::run() {
     // Give the LED task a frame to release the projection buffers before TLS allocates.
     delay(50);
-    LOG_I("OTA","start: heap=%u maxBlock=%u",(unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMaxAllocHeap());
+    setStage(STAGE_CLOCK);
     if (time(nullptr)<1700000000) {
         configTime(0,0,"pool.ntp.org","time.google.com"); unsigned long started=millis();
         while (time(nullptr)<1700000000 && millis()-started<15000) delay(100);
@@ -179,6 +228,7 @@ void OtaManager::run() {
         http.end(); fail(code);
     };
     String path=String(OTA_API_BASE)+"/api/firmware/downloads/"+token;
+    setStage(STAGE_MANIFEST);
     if (!http.begin(tls,path+"/manifest")) { fail("https_failed"); return; }
     int status=http.GET();
     if (status!=200 || http.getSize()==0 || http.getSize()>2048) {
@@ -197,13 +247,26 @@ void OtaManager::run() {
     }
     const auto* partition=esp_ota_get_next_update_partition(nullptr);
     if (!partition || size<288 || size>partition->size) { fail("image_too_large"); return; }
+    LOG_I("OTA","manifest ok: version %s, %u bytes",version.c_str(),(unsigned)size);
+    setStage(STAGE_BINARY_REQUEST);
     if (!http.begin(tls,path+"/binary")) { fail("https_failed"); return; }
     status=http.GET();
     if (status!=200 || http.getSize()!=(int)size) {
         rejectRequest("download",status,http.getSize(),(long)size); return;
     }
+    setStage(STAGE_FLASH_BEGIN);
     esp_ota_handle_t handle;
-    if (esp_ota_begin(partition,size,&handle)!=ESP_OK) { http.end(); fail("flash_begin_failed"); return; }
+    // Passing the image size makes esp_ota_begin erase ~1.4 MB in one go (several
+    // seconds with the flash cache off), which stalls Bluetooth and the LED driver.
+    // Sequential mode erases each 4 KB sector just before it is written instead.
+#ifdef OTA_WITH_SEQUENTIAL_WRITES
+    const size_t eraseMode=OTA_WITH_SEQUENTIAL_WRITES;
+#else
+    const size_t eraseMode=size;
+#endif
+    if (esp_ota_begin(partition,eraseMode,&handle)!=ESP_OK) { http.end(); fail("flash_begin_failed"); return; }
+    setStage(STAGE_DOWNLOAD);
+    int loggedPercent=0;
     mbedtls_sha256_context sha; mbedtls_sha256_init(&sha); mbedtls_sha256_starts_ret(&sha,0);
     uint8_t buffer[1024]; size_t received=0; unsigned long lastData=millis(),startTime=millis();
     bool failed=false; const char* error="download_interrupted"; auto stream=http.getStreamPtr();
@@ -225,9 +288,11 @@ void OtaManager::run() {
                 failed=true; error="flash_write_failed"; break;
             }
             received+=count; lastData=millis(); progress=(received*100)/size;
+            if (progress.load()>=loggedPercent+10) { loggedPercent=progress.load()/10*10; setStage(STAGE_DOWNLOAD,loggedPercent); }
         } else if (!http.connected() || millis()-lastData>15000 || millis()-startTime>300000) { failed=true; break; }
         delay(1);
     }
+    setStage(STAGE_FINALIZE,progress.load());
     uint8_t digest[32]; mbedtls_sha256_finish_ret(&sha,digest); mbedtls_sha256_free(&sha); http.end();
     char actual[65]; for (int i=0;i<32;++i) snprintf(actual+i*2,3,"%02x",digest[i]);
     if (failed || received!=size || expectedHash!=actual) { esp_ota_abort(handle); fail(failed?error:"checksum_mismatch"); return; }
@@ -237,6 +302,7 @@ void OtaManager::run() {
             && prefs.putUInt("target",partition->address)>0 && prefs.putBool("attempted",false)>0;
     prefs.end();
     if (!saved || esp_ota_set_boot_partition(partition)!=ESP_OK) { fail("boot_switch_failed"); return; }
+    setStage(STAGE_REBOOT,100);
     result.store(2);
 }
 void OtaManager::update() {
