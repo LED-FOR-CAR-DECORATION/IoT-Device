@@ -121,7 +121,7 @@ void OtaManager::run() {
     JsonObject data=doc["data"]; String expectedHash=data["sha256"]|""; String version=data["version"]|"";
     size_t size=data["size"]|0;
     if (parsed || String(data["deviceId"]|"")!=deviceId() || String(data["nonce"]|"")!=sessionNonce
-            || String(data["hardwareRevision"]|"")!=HARDWARE_REV || version==FIRMWARE_VERSION || expectedHash.length()!=64) {
+            || version==FIRMWARE_VERSION || expectedHash.length()!=64) {
         fail("manifest_mismatch"); return;
     }
     const auto* partition=esp_ota_get_next_update_partition(nullptr);
