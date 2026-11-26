@@ -10,6 +10,7 @@
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <mbedtls/sha256.h>
+#include <mbedtls/x509_crt.h>
 #include <time.h>
 #include <algorithm>
 
@@ -19,6 +20,47 @@
 #define OTA_API_BASE ""
 #define OTA_ROOT_CA ""
 #endif
+#include "OtaTlsSnapshot.h"
+
+// DIAGNOSTIC: logs one line per certificate while mbedtls checks the snapshot chain.
+static int logVerifiedCert(void*, mbedtls_x509_crt* crt, int depth, uint32_t* flags) {
+    char subject[96]={}; mbedtls_x509_dn_gets(subject,sizeof(subject),&crt->subject);
+    char info[192]={};
+    if (*flags) {
+        mbedtls_x509_crt_verify_info(info,sizeof(info),"",*flags);
+        for (char* c=info; *c; ++c) if (*c=='\n') *c=' ';
+    }
+    LOG_E("OTA","  depth %d [%s] flags=0x%08x %s",depth,subject,(unsigned)*flags,info);
+    return 0;
+}
+
+// DIAGNOSTIC: after a -9984 handshake failure, verify a stored copy of the server's
+// chain against OTA_ROOT_CA with the same mbedtls, so the log shows which certificate
+// fails and the exact reason (untrusted, bad signature, unsupported curve, dates...).
+static void diagnoseCertificateChain() {
+    String host=String(OTA_API_BASE); host.replace("https://","");
+    const int end=host.indexOf('/'); if (end>=0) host=host.substring(0,end);
+    const time_t now=time(nullptr); char clock[32]; strftime(clock,sizeof(clock),"%Y-%m-%dT%H:%M:%SZ",gmtime(&now));
+    mbedtls_x509_crt roots, chain; mbedtls_x509_crt_init(&roots); mbedtls_x509_crt_init(&chain);
+    // Positive results are the number of certificates that failed to parse.
+    const int rootsParse=mbedtls_x509_crt_parse(&roots,(const unsigned char*)OTA_ROOT_CA,strlen(OTA_ROOT_CA)+1);
+    const int chainParse=mbedtls_x509_crt_parse(&chain,(const unsigned char*)OTA_TLS_CHAIN_SNAPSHOT,
+                                                strlen(OTA_TLS_CHAIN_SNAPSHOT)+1);
+    LOG_E("OTA","TLS diag: device clock %s, host %s, roots parse=%d, chain parse=%d",
+          clock,host.c_str(),rootsParse,chainParse);
+    for (const mbedtls_x509_crt* c=&roots; c && c->raw.len; c=c->next) {
+        char subject[96]={}; mbedtls_x509_dn_gets(subject,sizeof(subject),&c->subject);
+        LOG_E("OTA","  trusted root [%s]",subject);
+    }
+    if (rootsParse>=0 && chainParse>=0) {
+        uint32_t flags=0;
+        const int verified=mbedtls_x509_crt_verify(&chain,&roots,nullptr,host.c_str(),&flags,logVerifiedCert,nullptr);
+        char info[192]={};
+        if (flags) { mbedtls_x509_crt_verify_info(info,sizeof(info),"",flags); for (char* c=info; *c; ++c) if (*c=='\n') *c=' '; }
+        LOG_E("OTA","TLS diag result=%d flags=0x%08x %s",verified,(unsigned)flags,info);
+    }
+    mbedtls_x509_crt_free(&chain); mbedtls_x509_crt_free(&roots);
+}
 
 // Referenced by sendInfo so the hardware marker is retained by the linker.
 extern "C" const char carledHardwareMarker[] = "CARLED_HW:" HARDWARE_REV;
@@ -121,6 +163,7 @@ void OtaManager::run() {
             LOG_E("OTA","%s request failed: %s (http=%d tls=%d %s) heap=%u maxBlock=%u",stage,
                   HTTPClient::errorToString(status).c_str(),status,tlsError,detail,
                   (unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMaxAllocHeap());
+            if (tlsError==-9984) diagnoseCertificateChain();
             if (tlsError) snprintf(code,sizeof(code),"%s_tls_%d",stage,tlsError);
             else snprintf(code,sizeof(code),"%s_conn_%d",stage,status);
         } else if (status!=200) {
