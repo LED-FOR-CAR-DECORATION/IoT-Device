@@ -11,7 +11,6 @@ Thiết bị hỗ trợ nhận lệnh qua 2 kênh truyền:
 | Kênh truyền | Giao thức | Địa chỉ / UUID / Topic | Đặc tính kỹ thuật | Phạm vi áp dụng |
 |---|---|---|---|---|
 | **Bluetooth BLE** | GATT Service (Custom) | Service UUID: `4fafc201-1fb5-459e-8fcc-c5c9c331914b`<br>Control UUID: `beb5483e-36e1-4688-b7f5-ea07361b26a8`<br>Status UUID: `1c95d5e3-d8f7-413a-bf3d-7a2e5d7be87e` | - Properties: `WRITE`, `WRITE_NR`<br>- MTU: 256 bytes (Negotiated)<br>- Connection Interval: 15ms – 30ms | Trong cabin xe, không cần Internet |
-| **Wi-Fi / Cloud** | MQTT over TCP (Port 1883) | Subscribe Topic: `car/led/command`<br>Publish Status Topic: `car/led/status` | - QoS 0 / 1<br>- Chuỗi JSON tiêu chuẩn | Điều khiển từ xa qua 4G/Cloud |
 
 ---
 
@@ -68,9 +67,9 @@ App gom các điểm chạm trong vòng 30ms – 40ms thành một gói gộp:
 
 ---
 
-## 3. Giao thức Chuỗi JSON (JSON Format - Dùng cho Cấu hình & MQTT)
+## 3. Giao thức Chuỗi JSON (JSON Format - Dùng cho Cấu hình)
 
-Dùng cho các lệnh có cấu trúc phức tạp: cấu hình Wi-Fi, đặt tên thiết bị, đổi preset hoặc khi điều khiển qua Cloud/MQTT.
+Dùng cho các lệnh có cấu trúc phức tạp: cấu hình Wi-Fi, đặt tên thiết bị, đổi preset.
 
 ### 3.1. Cơ chế Ghép gói Phân mảnh (MTU Chunk Assembly trên ESP32)
 
@@ -139,7 +138,7 @@ Dùng cho các lệnh có cấu trúc phức tạp: cấu hình Wi-Fi, đặt t�
 
 ## 4. Báo cáo Trạng thái Thiết bị (Status Telemetry & Events)
 
-Phát qua BLE Status Characteristic (Notify) hoặc MQTT Topic `car/led/status`:
+Phát qua BLE Status Characteristic (Notify):
 
 ### Định kỳ Heartbeat Telemetry (Mỗi 5s):
 ```json

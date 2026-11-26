@@ -15,7 +15,7 @@ Repository chứa mã nguồn Firmware cho hệ thống điều khiển LED tran
 
 - **Kiến trúc Đa nhân (Dual-Core FreeRTOS):**
   - **Core 1:** Render hiệu ứng LED Matrix P5 mượt mà đạt chuẩn 60 FPS (I2S DMA).
-  - **Core 0:** Điều phối Bluetooth BLE, Wi-Fi, MQTT, OTA.
+  - **Core 0:** Điều phối Bluetooth BLE, Wi-Fi, OTA.
 - **Hiệu ứng ma trận LED đa dạng (Effects):**
   - Đơn sắc (Static Colors).
   - Nhịp thở (Breathing fade).
@@ -23,8 +23,8 @@ Repository chứa mã nguồn Firmware cho hệ thống điều khiển LED tran
   - Dòng chảy ánh sáng (Chase Flow).
 - **Kết nối thông minh:**
   - **Bluetooth Low Energy (BLE):** Điều khiển trực tiếp từ ứng dụng Smartphone không cần Router/Internet.
-  - **Wi-Fi & MQTT:** Hỗ trợ đồng bộ đám mây và cập nhật phần mềm từ xa qua OTA (Over-The-Air).
-- **Dừng khẩn cấp phần cứng (Hardware Emergency Stop - E-Stop):** Tích hợp nút ngắt khẩn cấp trên GPIO 32, lập tức blank màn hình LED P5 (< 16ms), đồng thời bắn event cảnh báo thời gian thực qua BLE Status Notification, MQTT và Web Suite.
+  - **Wi-Fi:** Hỗ trợ cập nhật phần mềm từ xa qua OTA (Over-The-Air).
+- **Dừng khẩn cấp phần cứng (Hardware Emergency Stop - E-Stop):** Tích hợp nút ngắt khẩn cấp trên GPIO 32, lập tức blank màn hình LED P5 (< 16ms), đồng thời bắn event cảnh báo thời gian thực qua BLE Status Notification và Web Suite.
 - **Bộ nhớ lưu trạng thái (NVS Storage):** Tự động lưu màu sắc, độ sáng, chế độ hoạt động và tự phục hồi khi khởi động lại.
 
 ---
@@ -43,7 +43,7 @@ IoT-Device/
 ├── include/                        # File cấu hình & Headers dùng chung
 │   ├── config.h                    # Hằng số cấu hình hệ thống (Matrix 64x32, BLE UUID,...)
 │   ├── pin_definitions.h          # Định nghĩa chân kết nối HUB75 DMA của ESP32
-│   ├── secrets.example.h           # File mẫu chứa thông tin nhạy cảm (WiFi, MQTT)
+│   ├── secrets.example.h           # File mẫu chứa thông tin nhạy cảm (WiFi)
 │   └── types.h                     # Enums và Data Structs (RGBColor, EffectMode,...)
 ├── src/                            # Mã nguồn chính (Source Code)
 │   ├── core/                       # Lõi hệ thống & quản lý trạng thái
@@ -60,7 +60,6 @@ IoT-Device/
 │   ├── network/                    # Giao tiếp mạng & kết nối
 │   │   ├── BleManager.h/.cpp       # GATT Server Bluetooth Low Energy
 │   │   ├── WifiManager.h/.cpp      # Quản lý kết nối Wi-Fi & Reconnect
-│   │   ├── MqttManager.h/.cpp      # Giao thức MQTT cho Cloud / Telemetry
 │   │   └── OtaManager.h/.cpp       # Nâng cấp firmware qua mạng (ArduinoOTA)
 │   ├── utils/                      # Tiện ích bổ trợ
 │   │   ├── Logger.h/.cpp           # Hệ thống log màu theo thời gian thực
@@ -88,7 +87,7 @@ Tạo file `include/secrets.h` từ file mẫu:
 ```bash
 cp include/secrets.example.h include/secrets.h
 ```
-Điền thông tin Wi-Fi và MQTT của bạn vào file `include/secrets.h`.
+Điền thông tin Wi-Fi của bạn vào file `include/secrets.h`.
 
 ### 3. Biên dịch và nạp chương trình (Build & Flash)
 - **Biên dịch mã nguồn (Build):**

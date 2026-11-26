@@ -76,7 +76,7 @@ Mặc định LDR disabled tới khi đấu cảm biến. Bật LDR thì độ s
 LDR quyết định; mức sáng thủ công vẫn được lưu để dùng khi tắt LDR.
 
 Tác vụ VehicleIO chạy chu kỳ 5 ms, ưu tiên cao hơn render trên core 1, xử lý
-E-Stop, buzzer, lấy mẫu LDR; không chờ main loop Wi-Fi/MQTT. Mục tiêu blanking
+E-Stop, buzzer, lấy mẫu LDR; không chờ main loop Wi-Fi. Mục tiêu blanking
 <100 ms cần đo trên board thực (nhiễu, tải DMA, flash erase và driver ngoài có thể
 ảnh hưởng). Không khẳng định độ trễ phần cứng chỉ từ build/test logic.
 

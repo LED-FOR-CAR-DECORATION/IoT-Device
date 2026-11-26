@@ -7,7 +7,6 @@
 #include "effects/EffectManager.h"
 #include "network/BleManager.h"
 #include "network/WifiManager.h"
-#include "network/MqttManager.h"
 #include "network/OtaManager.h"
 #include "core/CarSignalService.h"
 #include "core/FactoryReset.h"
@@ -74,10 +73,9 @@ void setup() {
     // 6. Initialize Effects
     EffectManager::getInstance().init();
 
-    // 7. Initialize Connectivity (BLE, WiFi, MQTT, OTA)
+    // 7. Initialize Connectivity (BLE, WiFi, OTA)
     BleManager::getInstance().init();
     WifiManager::getInstance().init();
-    MqttManager::getInstance().init();
     OtaManager::getInstance().init();
 
     // Standard firmware starts CAN immediately. Demo builds gate it in loop().
@@ -120,12 +118,9 @@ void loop() {
     // 2. Background polling on Core 0
     BleManager::getInstance().update();
     WifiManager::getInstance().update();
-    // Each MQTT reconnect blocks this loop for up to 3 s and opens a socket; skip it
-    // while OTA runs so the TLS handshake gets the memory and progress keeps flowing.
-    if (!OtaManager::getInstance().isBusy()) MqttManager::getInstance().update();
     OtaManager::getInstance().update();
 
-    // Periodic Telemetry Heartbeat (5s) for BLE and MQTT
+    // Periodic Telemetry Heartbeat (5s) for BLE
     static unsigned long lastTelemetryTime = 0;
     unsigned long now = millis();
     if (now - lastTelemetryTime >= 5000) {
@@ -134,7 +129,6 @@ void loop() {
         if (BleManager::getInstance().isConnected()) {
             BleManager::getInstance().sendStatusNotification(telemetry);
         }
-        MqttManager::getInstance().publishStatus(telemetry.c_str());
     }
 
     vTaskDelay(pdMS_TO_TICKS(10));

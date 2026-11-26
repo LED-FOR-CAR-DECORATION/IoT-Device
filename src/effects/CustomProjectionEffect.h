@@ -24,7 +24,7 @@ public:
     // Load active pattern from SPIFFS flash
     bool loadFromFlash(const char* path = DEFAULT_PATTERN_PATH);
 
-    // Set new animation frames directly into memory (from BLE/MQTT transfer)
+    // Set new animation frames directly into memory (from BLE transfer)
     bool setFrames(const ProjectionHeader& header, const uint8_t* rawData, size_t dataSize);
 
     // Draw single pixel in real-time (for App interactive live pencil canvas)

@@ -11,7 +11,6 @@ graph TD
     subgraph Core0 ["ESP32 Core 0: Connectivity & Inputs"]
         BLE["BLE Manager (NimBLE)<br>GATT Server"]
         WIFI["WiFi Manager"]
-        MQTT["MQTT Client"]
         OTA["OTA Manager"]
         BTN["Button Driver"]
         PWR["Power / ACC Manager"]
@@ -30,7 +29,6 @@ graph TD
     end
 
     BLE -->|JSON Commands| STATE
-    MQTT -->|JSON Commands| STATE
     BTN -->|Mode/Power toggle| STATE
     STATE --> EFFECTS
     MIC -->|Audio level / Beat| EFFECTS
@@ -50,7 +48,7 @@ graph TD
   * Thực hiện tính toán toán học, blending màu và đẩy xung tín hiệu RMT/PWM qua thư viện FastLED.
 * **Core 0 (System, Connectivity & Sensor Loop):**
   * Duy trì kết nối Bluetooth Low Energy (BLE) với ứng dụng di động trong xe.
-  * Xử lý Wi-Fi, MQTT và ArduinoOTA (nếu có kết nối Internet / Hotspot xe).
+  * Xử lý Wi-Fi và ArduinoOTA (nếu có kết nối Internet / Hotspot xe).
   * Lấy mẫu tín hiệu âm thanh từ Microphone (peak-to-peak sampling window).
   * Quét nút bấm vật lý và tín hiệu ACC từ ô tô.
 

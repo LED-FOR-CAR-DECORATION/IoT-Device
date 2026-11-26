@@ -50,7 +50,7 @@ Tài liệu đặc tả giao thức giao tiếp giữa ứng dụng Mobile (Flut
 * `5`: MUSIC_REACTIVE (Nháy theo nhịp điệu nhạc xe)
 * `6`: CUSTOM_PRESET (Ảnh/Animation Character chiếu từ Flash SPIFFS)
 
-> **Lưu ý hiệu năng:** Với các thao tác vuốt thời gian thực (Slider độ sáng, Color Wheel), khuyến nghị ưu tiên dùng **Giao thức Nhị phân 7-byte có Checksum** quy định tại [protocols/commands.md](file:///d:/SEP/IoT-Device/protocols/commands.md). Giao thức JSON dùng cho cấu hình và MQTT.
+> **Lưu ý hiệu năng:** Với các thao tác vuốt thời gian thực (Slider độ sáng, Color Wheel), khuyến nghị ưu tiên dùng **Giao thức Nhị phân 7-byte có Checksum** quy định tại [protocols/commands.md](file:///d:/SEP/IoT-Device/protocols/commands.md). Giao thức JSON dùng cho cấu hình.
 
 ### Đổi màu sắc (RGB Color Picker)
 ```json
@@ -73,17 +73,9 @@ Tài liệu đặc tả giao thức giao tiếp giữa ứng dụng Mobile (Flut
 
 ---
 
-## 3. Giao thức MQTT (Khi kết nối qua Wi-Fi / Cloud)
+## 3. Định dạng Gói tin Báo cáo Trạng thái (Telemetry & Events)
 
-* **Topic Lệnh (Subscribe):** `car/led/command`
-* **Topic Trạng thái (Publish):** `car/led/status`
-* Cấu trúc payload hoàn toàn tương đồng với định dạng JSON BLE nêu trên.
-
----
-
-## 4. Định dạng Gói tin Báo cáo Trạng thái (Telemetry & Events)
-
-Thiết bị phát qua **BLE Status Characteristic (Notify)** và **MQTT Topic `car/led/status`**:
+Thiết bị phát qua **BLE Status Characteristic (Notify)**:
 
 ### Định kỳ Heartbeat Telemetry (Mỗi 5 giây):
 ```json
