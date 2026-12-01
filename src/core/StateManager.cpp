@@ -1,4 +1,5 @@
 #include "StateManager.h"
+#include "config.h"
 #include "utils/Logger.h"
 #include "VehicleOutputs.h"
 
@@ -117,6 +118,11 @@ String StateManager::getTelemetryJson() const {
     json += "\"speed_limit_kmh\":" + String(outputs.getLimit()) + ",";
     json += "\"overspeed_warning\":" + String(outputs.warningActive() ? "true" : "false") + ",";
     json += "\"ldr_enabled\":" + String(outputs.ldrEnabled() ? "true" : "false") + ",";
+    json += "\"panel_w\":" + String(MATRIX_WIDTH) + ",";
+    json += "\"panel_h\":" + String(MATRIX_HEIGHT) + ",";
+#if CARLED_FEATURE_LIVE_FRAME
+    json += "\"live_frame\":1,";
+#endif
     json += "\"free_heap\":" + String(ESP.getFreeHeap());
     json += "}";
     return json;

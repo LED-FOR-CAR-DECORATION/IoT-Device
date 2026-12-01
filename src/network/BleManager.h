@@ -27,9 +27,12 @@ enum BleBinaryOpcode : uint8_t {
     BLE_CMD_DRAW_LINE          = 0x17, // Interactive Line: x0, y0, x1, y1, r, g, b, isCommit
     BLE_CMD_DRAW_RECT          = 0x18, // Interactive Rect: x0, y0, x1, y1, r, g, b, isCommit
     BLE_CMD_FLOOD_FILL         = 0x19, // Bucket Flood Fill: x, y, r, g, b
-    BLE_CMD_DRAW_CONFIRMED     = 0x1A // sequence16, count, points, checksum; ACK after buffer commit
+    BLE_CMD_DRAW_CONFIRMED     = 0x1A, // sequence16, count, points, checksum; ACK after buffer commit
+    BLE_CMD_LIVE_FRAME         = 0x1B  // sequence16, offset16, len, RGB565 chunk; ACK after whole 64x32 frame commit
 };
 
+#include "config.h"
+#include "LiveFrameAssembler.h"
 #include "storage/StorageManager.h"
 #include <vector>
 #include <string>
@@ -64,6 +67,11 @@ private:
     bool isReceivingProjection;
     size_t expectedTransferBytes;
 
+#if CARLED_FEATURE_LIVE_FRAME
+    // Staging buffer for full-frame live canvas sync (0x1B); allocated on first chunk.
+    LiveFrameAssembler liveFrame;
+#endif
+
     // Accumulator buffer for fragmented JSON packets across MTU boundaries
     std::string jsonRxBuffer;
     unsigned long lastJsonRxMillis;
@@ -77,6 +85,9 @@ private:
     void handleProjectionFinish(const uint8_t* frame, size_t length);
     void handleDrawPixel(const uint8_t* frame, size_t length);
     void handleDrawBatch(const uint8_t* frame, size_t length);
+#if CARLED_FEATURE_LIVE_FRAME
+    void handleLiveFrameChunk(const uint8_t* frame, size_t length);
+#endif
     void configureAdvertising(bool fast);
 
     class ServerCallbacks : public NimBLEServerCallbacks {

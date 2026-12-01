@@ -16,6 +16,16 @@
 #endif
 #define HARDWARE_REV            "ESP32-V1"
 
+// Full-frame live canvas sync (BLE opcode 0x1B + "live_frame" telemetry flag).
+// Left out of the OTA demo "before" build so the demo shows the update adding it.
+#ifndef CARLED_FEATURE_LIVE_FRAME
+  #if defined(CARLED_OTA_CAN_DEMO) && CARLED_OTA_CAN_DEMO == 1
+    #define CARLED_FEATURE_LIVE_FRAME 0
+  #else
+    #define CARLED_FEATURE_LIVE_FRAME 1
+  #endif
+#endif
+
 // Matrix Hardware Specifications
 #define MATRIX_WIDTH            64      // Width in pixels
 #define MATRIX_HEIGHT           32      // Height in pixels

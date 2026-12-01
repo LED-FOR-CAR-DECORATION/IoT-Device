@@ -25,7 +25,7 @@ Thiết bị hỗ trợ nhận lệnh qua 2 kênh truyền:
 | Byte | Tên trường | Kiểu | Mô tả |
 |---|---|---|---|
 | Byte 0 | **Header (SOF)** | `uint8_t` | Luôn cố định là `0xAA` |
-| Byte 1 | **Opcode (CMD)** | `uint8_t` | Mã lệnh điều khiển (`0x01` ~ `0x14`) |
+| Byte 1 | **Opcode (CMD)** | `uint8_t` | Mã lệnh điều khiển (`0x01` ~ `0x1B`) |
 | Byte 2 | **Param 1 (P1)** | `uint8_t` | Tham số 1 (Power / Brightness / Speed / Mode / Red) |
 | Byte 3 | **Param 2 (P2)** | `uint8_t` | Tham số 2 (Green trong RGB, hoặc `0x00`) |
 | Byte 4 | **Param 3 (P3)** | `uint8_t` | Tham số 3 (Blue trong RGB, hoặc `0x00`) |
@@ -49,6 +49,8 @@ Thiết bị hỗ trợ nhận lệnh qua 2 kênh truyền:
 | `0x13` | **Draw Live Pixel** | `x` (0..63) | `y` (0..31) | `r` | Vẽ 1 điểm ảnh đơn lẻ |
 | `0x14` | **Draw Batch Points** | `pointCount` | *(dữ liệu điểm)* | *(dữ liệu điểm)* | Gom nhiều điểm chạm vào 1 gói (xem mục 2.3) |
 | `0x15` | **Canvas Clear (Blank Canvas)** | `0x00` | `0x00` | `0x00` | Xóa sạch bảng LED về màn hình đen tuyền để bắt đầu vẽ |
+| `0x1A` | **Draw Confirmed Batch** | `seqHi` | `seqLo` | `count` | Gói điểm LIVE có xác nhận `canvas_batch_applied` (tối đa 12 điểm) |
+| `0x1B` | **Live Frame Chunk** | `seqHi` | `seqLo` | `offHi`, `offLo`, `len` | Gửi nguyên khung LIVE 64×32 theo từng mảnh (xem mục 2.4) |
 
 ---
 
@@ -64,6 +66,26 @@ App gom các điểm chạm trong vòng 30ms – 40ms thành một gói gộp:
 - `count`: Số lượng điểm ảnh trong gói (ví dụ 1 đến 15 điểm).
 - Mỗi điểm gồm 5 bytes: `x`, `y`, `r`, `g`, `b`.
 - `checksum`: XOR của toàn bộ các byte từ Opcode `0x14` đến hết điểm cuối cùng.
+
+### 2.4. Gửi Nguyên Khung LIVE (Live Frame - Opcode 0x1B)
+
+Dùng khi một thao tác đổi nhiều điểm ảnh (đổ màu, xóa, hoàn tác, nhập ảnh). Firmware ghép đủ khung rồi hiển thị **một lần**, không quét từ trên xuống. Chỉ lưu trong RAM, không ghi Flash.
+
+```
+[0xAA] [0x1B] [seqHi] [seqLo] [offHi] [offLo] [len] [data × len] [checksum] [0x55]
+```
+- `seq`: Số thứ tự khung; mọi mảnh của cùng một khung dùng chung giá trị.
+- `off`: Vị trí byte của mảnh trong khung 4096 bytes (số chẵn). Mảnh có `off = 0` bắt đầu khung mới và bỏ khung đang ghép dở.
+- `len`: Số byte dữ liệu, chẵn, từ 2 đến 240. Mảnh lớn nhất 249 bytes, vừa MTU 256.
+- `data`: RGB565 little-endian, theo hàng, 64×32 (giống định dạng Projection Upload).
+- `checksum`: XOR của toàn bộ các byte từ Opcode `0x1B` đến hết byte dữ liệu cuối.
+- Các mảnh phải đến đúng thứ tự; thiếu một mảnh thì firmware bỏ cả khung.
+
+Phản hồi (Notify):
+- Ghép đủ và hiển thị: `{"event":"canvas_frame_applied","sequence":N}`
+- Bị bỏ: `{"event":"canvas_frame_error","sequence":N,"error":"bad_frame|bad_checksum|out_of_order|out_of_memory|busy"}`
+
+Firmware báo hỗ trợ bằng trường `"live_frame":1` trong telemetry (mục 4). Thiếu trường này thì App dùng `0x1A`. Bản build demo OTA "before" (`CARLED_OTA_CAN_DEMO=1`) cố ý không có tính năng này.
 
 ---
 
@@ -149,9 +171,15 @@ Phát qua BLE Status Characteristic (Notify):
   "speed": 60,
   "color": {"r": 0, "g": 150, "b": 255},
   "emergency_stop": false,
+  "panel_w": 64,
+  "panel_h": 32,
+  "live_frame": 1,
   "free_heap": 182400
 }
 ```
+- `panel_w`, `panel_h`: Kích thước panel LED.
+- `live_frame`: Chỉ có khi firmware hỗ trợ `0x1B`.
+- Telemetry cũng được gửi ngay sau lệnh `get_device_info` (App gọi khi vừa kết nối).
 
 ### Sự kiện Dừng Khẩn Cấp (E-Stop Immediate Notification):
 - **Khi nhấn nút E-Stop (GPIO 32 chập Mass):**

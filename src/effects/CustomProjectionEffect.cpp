@@ -125,6 +125,29 @@ bool CustomProjectionEffect::drawLiveBatch(const uint8_t* points, uint8_t count)
     return true;
 }
 
+bool CustomProjectionEffect::commitLiveFrame(const uint8_t* rgb565le, size_t bytes) {
+    constexpr size_t kPixels = 64 * 32;
+    if (rgb565le == nullptr || bytes != kPixels * sizeof(uint16_t)) return false;
+    if (xSemaphoreTake(frameMutex, pdMS_TO_TICKS(100)) != pdTRUE) return false;
+    currentHeader.magic = PROJECTION_MAGIC;
+    currentHeader.version = 1;
+    currentHeader.frameCount = 1;
+    currentHeader.width = 64;
+    currentHeader.height = 32;
+    currentHeader.frameDelayMs = 1000;
+    currentHeader.colorFormat = 0;
+    pixelBuffer.resize(kPixels);
+    memcpy(pixelBuffer.data(), rgb565le, bytes); // ESP32 is little-endian, same as the wire
+    currentFrameIndex = 0;
+    hasValidPattern = true;
+    isLiveDrawingActive = true;
+    lastRenderedFrameIndex = -1;
+    needsRedraw = true;
+    xSemaphoreGive(frameMutex);
+    // The effect-render task draws it on its next update, never the BLE callback.
+    return true;
+}
+
 bool CustomProjectionEffect::resetToBlankCanvas() {
     if (xSemaphoreTake(frameMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         currentHeader.magic = PROJECTION_MAGIC;

@@ -30,6 +30,8 @@ public:
     // Draw single pixel in real-time (for App interactive live pencil canvas)
     void drawLivePixel(int16_t x, int16_t y, uint16_t color565);
     bool drawLiveBatch(const uint8_t* points, uint8_t count);
+    // Replace the whole live canvas with one 64x32 RGB565 (little-endian) frame.
+    bool commitLiveFrame(const uint8_t* rgb565le, size_t bytes);
 
     // Interactive shape drawing with live drag preview and commitment
     void drawLiveLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t color565, bool isCommit);

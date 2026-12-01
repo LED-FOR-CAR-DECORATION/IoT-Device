@@ -40,6 +40,9 @@ void BleManager::ServerCallbacks::onDisconnect(NimBLEServer* pServer) {
     parent->deviceConnected = false;
     parent->connParamsUpdated = false;
     parent->jsonRxBuffer.clear();
+#if CARLED_FEATURE_LIVE_FRAME
+    parent->liveFrame.release();
+#endif
     LOG_I(TAG, "Client disconnected, restarting advertising...");
     parent->configureAdvertising(true);
 }
@@ -253,6 +256,12 @@ void BleManager::handleBinaryFrame(const uint8_t* frame, size_t length) {
             break;
         }
 
+#if CARLED_FEATURE_LIVE_FRAME
+        case BLE_CMD_LIVE_FRAME:
+            handleLiveFrameChunk(frame, length);
+            break;
+#endif
+
         case BLE_CMD_CANVAS_CLEAR:
             LOG_I(TAG, "BLE: Switching to blank black board for live drawing");
             state.setMode(EffectMode::CUSTOM_PRESET);
@@ -449,6 +458,30 @@ void BleManager::handleDrawBatch(const uint8_t* frame, size_t length) {
     EffectManager::getInstance().getCustomEffect().drawLiveBatch(frame + 3, count);
 }
 
+#if CARLED_FEATURE_LIVE_FRAME
+void BleManager::handleLiveFrameChunk(const uint8_t* frame, size_t length) {
+    const LiveFrameAssembler::Result result = liveFrame.accept(frame, length);
+    if (result == LiveFrameAssembler::Result::NeedMore) return;
+
+    const String sequence = String(LiveFrameAssembler::peekSequence(frame, length));
+    if (result != LiveFrameAssembler::Result::Complete) {
+        const char* reason = LiveFrameAssembler::reason(result);
+        LOG_W(TAG, "Live frame chunk rejected (seq %s): %s", sequence.c_str(), reason);
+        sendStatusNotification("{\"event\":\"canvas_frame_error\",\"sequence\":" + sequence +
+                               ",\"error\":\"" + reason + "\"}");
+        return;
+    }
+
+    StateManager::getInstance().setMode(EffectMode::CUSTOM_PRESET);
+    EffectManager::getInstance().setMode(EffectMode::CUSTOM_PRESET);
+    if (EffectManager::getInstance().getCustomEffect().commitLiveFrame(liveFrame.data(), LiveFrameAssembler::kFrameBytes)) {
+        sendStatusNotification("{\"event\":\"canvas_frame_applied\",\"sequence\":" + sequence + "}");
+    } else {
+        sendStatusNotification("{\"event\":\"canvas_frame_error\",\"sequence\":" + sequence + ",\"error\":\"busy\"}");
+    }
+}
+#endif
+
 void BleManager::appendAndProcessJsonChunk(const uint8_t* data, size_t length) {
     unsigned long now = millis();
     // Timeout: if previous incomplete buffer is older than 1000ms, discard stale fragments
@@ -559,6 +592,9 @@ void BleManager::handleJsonPayload(const std::string& commandStr) {
         OtaManager::getInstance().sendInfo(doc["request_id"] | ""); return;
     }
     if (command == "ota_start") {
+#if CARLED_FEATURE_LIVE_FRAME
+        liveFrame.release(); // return the 4 KB staging buffer before TLS needs the heap
+#endif
         OtaManager::getInstance().start(doc["token"] | "",doc["request_id"] | ""); return;
     }
     if (OtaManager::getInstance().isBusy()) return;
@@ -622,6 +658,9 @@ void BleManager::handleJsonPayload(const std::string& commandStr) {
         String payload;
         serializeJson(reply, payload);
         sendStatusNotification(payload);
+        // The app asks for this right after connecting; answer with telemetry too so it
+        // learns panel size and live_frame support without waiting for the 5 s heartbeat.
+        if (command == "get_device_info") sendStatusNotification(StateManager::getInstance().getTelemetryJson());
         return;
     }
     StateManager& state = StateManager::getInstance();
