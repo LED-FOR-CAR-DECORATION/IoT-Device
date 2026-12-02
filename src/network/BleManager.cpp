@@ -379,6 +379,31 @@ void BleManager::handleProjectionFinish(const uint8_t* frame, size_t length) {
 
     isReceivingProjection = false;
     bool activateNow = (length >= 3 && frame[2] != 0);
+    // Optional targetSlot in frame[3]: 0 = normal active pattern, 1=left, 2=right, 3=hazard, 4=reverse.
+    uint8_t targetSlot = (length >= 4) ? frame[3] : 0;
+
+    if (targetSlot >= 1 && targetSlot < VehicleSlots::SLOT_COUNT) {
+        const char* slotName = VehicleSlots::name(targetSlot);
+        LOG_I(TAG, "CAN slot '%s' upload finished (%u bytes, %u frame(s)). Storing to SPIFFS...",
+              slotName, (unsigned int)transferBuffer.size(), (unsigned int)transferHeader.frameCount);
+
+        if (transferHeader.frameCount == 0 || transferHeader.frameCount > VehicleSlots::MAX_CUSTOM_SLOT_FRAMES) {
+            LOG_E(TAG, "CAN slot '%s' rejected: %u frames exceeds max %u",
+                  slotName, (unsigned int)transferHeader.frameCount, (unsigned int)VehicleSlots::MAX_CUSTOM_SLOT_FRAMES);
+            sendStatusNotification("{\"event\":\"slot_upload_error\",\"slot\":\"" + String(slotName) + "\",\"error\":\"max_4_frames\"}");
+        } else if (VehicleSlots::getInstance().saveCustomImage(
+                       targetSlot, transferHeader, transferBuffer.data(), transferBuffer.size())) {
+            LOG_I(TAG, "CAN slot '%s' custom image saved successfully!", slotName);
+            sendStatusNotification("{\"event\":\"slot_upload_complete\",\"slot\":\"" + String(slotName) +
+                                   "\",\"status\":\"ok\",\"frame_count\":" + String((unsigned int)transferHeader.frameCount) + "}");
+        } else {
+            LOG_E(TAG, "Failed to save CAN slot '%s' custom image to SPIFFS", slotName);
+            sendStatusNotification("{\"event\":\"slot_upload_error\",\"slot\":\"" + String(slotName) + "\",\"error\":\"flash_write_fail\"}");
+        }
+
+        std::vector<uint8_t>().swap(transferBuffer);
+        return;
+    }
 
     LOG_I(TAG, "Projection upload finished. Storing %u bytes to SPIFFS...", (unsigned int)transferBuffer.size());
 
@@ -598,7 +623,7 @@ void BleManager::handleJsonPayload(const std::string& commandStr) {
         OtaManager::getInstance().start(doc["token"] | "",doc["request_id"] | ""); return;
     }
     if (OtaManager::getInstance().isBusy()) return;
-    if (command == "vehicle_config" || command == "slot_select" || command == "slot_catalog") {
+    if (command == "vehicle_config" || command == "slot_select" || command == "slot_catalog" || command == "slot_clear") {
         JsonDocument reply;
         reply["event"] = command;
         reply["request_id"] = doc["request_id"] | "";
@@ -612,9 +637,7 @@ void BleManager::handleJsonPayload(const std::string& commandStr) {
             if (!valid || limit < 6 || limit > 195 || !outputs.configure(limit, useLdr)) reply["error"] = "invalid_config_or_save_failed";
         }
         if (command == "slot_select") {
-            int slot = -1;
-            const char* name = doc["slot"] | "";
-            for (int i = 0; i < 5; ++i) if (strcmp(name, VehicleSlots::name(i)) == 0) slot = i;
+            const int slot = VehicleSlots::slotFromName(doc["slot"] | "");
             const int preset = doc["preset"].is<int>() ? doc["preset"].as<int>() : -1;
             if (slot < 0 || preset < 0 || preset > 1 || !slots.select(slot, preset)) reply["error"] = "invalid_preset_or_save_failed";
             else {
@@ -622,11 +645,23 @@ void BleManager::handleJsonPayload(const std::string& commandStr) {
                 EffectManager::getInstance().setMode(EffectMode::VEHICLE_SLOTS);
             }
         }
+        if (command == "slot_clear") {
+            const char* name = doc["slot"] | "";
+            if (strcmp(name, "all") == 0) {
+                if (!slots.clearAllCustomImages()) reply["error"] = "clear_failed";
+            } else {
+                const int slot = VehicleSlots::slotFromName(name);
+                if (slot < 1 || !slots.clearCustomImage(static_cast<uint8_t>(slot))) reply["error"] = "invalid_slot_or_clear_failed";
+            }
+            reply["slot"] = name;
+        }
         reply["speed_limit_kmh"] = outputs.getLimit();
         reply["ldr_enabled"] = outputs.ldrEnabled();
-        // Compact catalogue: approved preset IDs 0 and 1 for each named slot.
+        // Compact catalogue: approved preset IDs 0 and 1 for each named slot, plus custom slot image flags.
         reply["allowed_presets"][0] = 0; reply["allowed_presets"][1] = 1;
-        for (int i = 0; i < 5; ++i) reply["slots"][VehicleSlots::name(i)] = slots.preset(i);
+        reply["max_slot_frames"] = VehicleSlots::MAX_CUSTOM_SLOT_FRAMES;
+        for (int i = 0; i < VehicleSlots::SLOT_COUNT; ++i) reply["slots"][VehicleSlots::name(i)] = slots.preset(i);
+        for (int i = 1; i < VehicleSlots::SLOT_COUNT; ++i) reply["custom_slots"][VehicleSlots::name(i)] = slots.hasCustomImage(i);
         String payload; serializeJson(reply, payload); sendStatusNotification(payload); return;
     }
     if (command == "rename_device" || command == "get_device_info") {
