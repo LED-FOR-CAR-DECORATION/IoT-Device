@@ -2,15 +2,76 @@
 #include "drivers/LedDriver.h"
 #include "storage/VehicleSlots.h"
 #include "storage/DefaultCarPattern.h"
+#include <string.h>
+
+void VehicleSlotEffect::clearCustomBuffer() {
+    std::vector<uint16_t>().swap(customPixels);
+    usingCustom = false;
+    frame = -1;
+}
 
 void VehicleSlotEffect::setSlot(VehicleCan::Display next) {
-    const uint32_t latest = VehicleSlots::getInstance().preset(uint8_t(next));
-    if (slot != next || revision != latest) { slot = next; revision = latest; restart(); }
+    auto& slots = VehicleSlots::getInstance();
+    const uint32_t latest = slots.revision();
+    if (slot == next && revision == latest) return;
+
+    slot = next;
+    revision = latest;
+    restart();
+
+    if (next == VehicleCan::Display::Normal) {
+        // Release custom CAN image RAM while driving normally so heap stays free.
+        clearCustomBuffer();
+        return;
+    }
+
+    const uint8_t slotIdx = static_cast<uint8_t>(next);
+    if (slots.hasCustomImage(slotIdx)) {
+        ProjectionHeader hdr{};
+        std::vector<uint8_t> rawBytes;
+        if (slots.loadCustomImage(slotIdx, hdr, rawBytes)) {
+            const size_t pixelCount = static_cast<size_t>(hdr.frameCount) * hdr.width * hdr.height;
+            customHeader = hdr;
+            customPixels.resize(pixelCount);
+            memcpy(customPixels.data(), rawBytes.data(), pixelCount * sizeof(uint16_t));
+            usingCustom = true;
+            return;
+        }
+    }
+
+    clearCustomBuffer();
 }
+
 void VehicleSlotEffect::update(const DeviceSettings&) {
     auto& led = LedDriver::getInstance();
-    const uint8_t value = VehicleSlots::getInstance().preset(uint8_t(slot));
     const uint32_t elapsed = millis() - started;
+
+    // 1. Custom user-uploaded image/GIF for this CAN slot (slots 1..4)
+    if (usingCustom && slot != VehicleCan::Display::Normal &&
+        customHeader.frameCount > 0 && !customPixels.empty()) {
+        int next = 0;
+        if (customHeader.frameCount > 1) {
+            const uint32_t delayMs = customHeader.frameDelayMs >= 20 ? customHeader.frameDelayMs : 200;
+            next = static_cast<int>((elapsed / delayMs) % customHeader.frameCount);
+        }
+        if (frame == next) return;
+        frame = next;
+
+        const size_t framePixels = static_cast<size_t>(customHeader.width) * customHeader.height;
+        const size_t offset = static_cast<size_t>(next) * framePixels;
+        if (offset + framePixels <= customPixels.size()) {
+            if (customHeader.width < led.getWidth() || customHeader.height < led.getHeight()) {
+                led.clear();
+            }
+            const int16_t ox = (led.getWidth() - customHeader.width) / 2;
+            const int16_t oy = (led.getHeight() - customHeader.height) / 2;
+            led.drawBitmap(ox, oy, customPixels.data() + offset, customHeader.width, customHeader.height);
+        }
+        return;
+    }
+
+    // 2. Fallback: built-in firmware pattern / directional arrows
+    const uint8_t value = VehicleSlots::getInstance().preset(uint8_t(slot));
     const int next = slot == VehicleCan::Display::Normal ? (elapsed / 300) % 2 : (elapsed / 200) % 4;
     if (frame == next) return;
     frame = next;

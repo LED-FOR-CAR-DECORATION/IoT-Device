@@ -112,6 +112,7 @@ void EffectManager::update() {
             led.clear();
             led.show();
             customEffect.clearFrames();
+            vehicleSlotEffect.clearCustomBuffer();
             LOG_I("EFFECT", "OTA running: rendering paused, projection frames released (heap=%u maxBlock=%u)",
                   (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
         }
