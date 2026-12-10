@@ -125,7 +125,7 @@ size_t StorageManager::getFileSize(const char* path) {
 void StorageManager::generateDefaultCarPatternIfMissing() {
     ProjectionHeader header;
     header.magic = PROJECTION_MAGIC;
-    header.version = 2; // Version 2: Blue Sports Car Pixel Art Mascot
+    header.version = 3; // Version 3: LUMINTRA logo
     header.frameCount = DEFAULT_CAR_FRAME_COUNT;
     header.width = DEFAULT_CAR_WIDTH;
     header.height = DEFAULT_CAR_HEIGHT;
@@ -136,14 +136,14 @@ void StorageManager::generateDefaultCarPatternIfMissing() {
         ProjectionHeader existingHeader;
         std::vector<uint8_t> dummy;
         if (loadPattern(DEFAULT_PATTERN_PATH, existingHeader, dummy)) {
-            if (existingHeader.version >= 2) {
+            if (existingHeader.version >= 3) {
                 LOG_I(TAG, "Default car pattern (v%d) already loaded in SPIFFS", existingHeader.version);
                 return;
             }
         }
     }
 
-    LOG_I(TAG, "Deploying Blue Sports Car Pixel Art mascot to '%s' (v2)...", DEFAULT_PATTERN_PATH);
+    LOG_I(TAG, "Deploying LUMINTRA logo to '%s' (v3)...", DEFAULT_PATTERN_PATH);
     const size_t dataSize = sizeof(DEFAULT_CAR_PIXELS);
     savePattern(DEFAULT_PATTERN_PATH, header, reinterpret_cast<const uint8_t*>(DEFAULT_CAR_PIXELS), dataSize);
 }

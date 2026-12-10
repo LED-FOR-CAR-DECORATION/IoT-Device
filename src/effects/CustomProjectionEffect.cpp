@@ -28,7 +28,7 @@ void CustomProjectionEffect::init() {
             LOG_I(TAG, "Loading default Car mascot animation from PROGMEM ROM");
             ProjectionHeader header;
             header.magic = PROJECTION_MAGIC;
-            header.version = 2;
+            header.version = 3;
             header.frameCount = DEFAULT_CAR_FRAME_COUNT;
             header.width = DEFAULT_CAR_WIDTH;
             header.height = DEFAULT_CAR_HEIGHT;
@@ -361,7 +361,7 @@ void CustomProjectionEffect::update(const DeviceSettings& settings) {
         if (!loadFromFlash(DEFAULT_PATTERN_PATH)) {
             ProjectionHeader header;
             header.magic = PROJECTION_MAGIC;
-            header.version = 2;
+            header.version = 3;
             header.frameCount = DEFAULT_CAR_FRAME_COUNT;
             header.width = DEFAULT_CAR_WIDTH;
             header.height = DEFAULT_CAR_HEIGHT;
